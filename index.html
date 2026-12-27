@@ -204,6 +204,67 @@
       background: rgba(148, 163, 184, 0.35);
       border-radius: 999px;
     }
+
+    /* Native How to Play Modal Dialog & Accessible Tabs */
+    dialog#modal-rules {
+      margin: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      max-width: min(34rem, calc(100vw - 1.5rem));
+      width: 100%;
+      max-height: 90dvh;
+      overflow: visible;
+    }
+    dialog#modal-rules[open] {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    dialog#modal-rules:modal {
+      overscroll-behavior: contain;
+    }
+    dialog#modal-rules::backdrop {
+      background: rgba(2, 6, 23, 0.8);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .rules-tablist {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: inline proximity;
+    }
+    .rules-tablist::-webkit-scrollbar {
+      display: none;
+    }
+    .rules-tab {
+      position: relative;
+      flex: 1 0 auto;
+      scroll-snap-align: start;
+      color: #cbd5e1;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .rules-tab:hover {
+      color: #fef3c7;
+    }
+    .rules-tab:focus-visible {
+      outline: 2px solid #facc15;
+      outline-offset: -2px;
+    }
+    .rules-tab[aria-selected="true"] {
+      color: #fde047;
+      background-color: rgba(245, 158, 11, 0.14);
+    }
+    .rules-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0.5rem 0;
+      border-block-end: 3px solid #facc15;
+      border-radius: 999px;
+    }
   </style>
 </head>
 <body class="felt-table flex flex-col h-[100dvh] w-full overflow-hidden">
@@ -256,8 +317,8 @@
         <button id="btn-last-trick" onclick="openLastTrickModal()" class="game-btn h-8 px-2 sm:px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-slate-100 text-xs font-semibold flex items-center gap-1 shadow" title="Last Trick">
           <span>🃏</span><span class="hidden md:inline">Last</span>
         </button>
-        <button onclick="openRulesModal()" class="game-btn h-8 w-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-amber-300 text-xs font-bold shadow flex items-center justify-center" title="Rules">
-          ?
+        <button id="btn-hud-guide" type="button" onclick="openRulesModal()" class="game-btn h-8 w-8 md:w-auto md:px-2.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-amber-300 text-xs font-bold shadow flex items-center justify-center gap-1" title="How to Play" aria-label="How to Play">
+          <span>?</span><span class="hidden md:inline">Guide</span>
         </button>
         <button id="btn-mute" onclick="toggleMute()" class="game-btn h-8 w-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-xs shadow flex items-center justify-center" title="Toggle Sound">
           🔊
@@ -284,8 +345,8 @@
             2v2 Setback • 4-Point Pitch • Race to 21
           </p>
         </div>
-        <button onclick="openRulesModal()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/30 text-amber-300 text-xs font-bold shrink-0">
-          Rules
+        <button id="btn-lobby-guide" type="button" onclick="openRulesModal()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/35 hover:border-amber-400/60 text-amber-300 text-xs font-bold shrink-0 whitespace-nowrap flex items-center gap-1.5">
+          <span aria-hidden="true">📖</span><span>How to Play</span>
         </button>
       </div>
 
@@ -629,59 +690,159 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- MODAL: QUICK HOUSE RULES REFERENCE                        -->
+  <!-- MODAL: BEGINNER 3-TAB HOW TO PLAY GUIDE                   -->
   <!-- ========================================================= -->
-  <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3" onclick="if(event.target===this) closeRulesModal()">
-    <div class="w-full max-w-lg bg-slate-900 border border-amber-400/35 rounded-3xl shadow-2xl p-5 max-h-[88dvh] overflow-y-auto modal-scroll">
-      <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
-        <h3 class="font-display text-lg font-bold text-amber-300">7-Card Pitch House Rules</h3>
-        <button onclick="closeRulesModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold">✕</button>
+  <dialog id="modal-rules" closedby="any" aria-labelledby="rules-modal-title">
+    <div class="w-full bg-slate-900 border border-amber-400/35 rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden">
+      <!-- Fixed Header -->
+      <div class="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-800">
+        <div>
+          <h1 id="rules-modal-title" class="font-display text-base sm:text-lg font-bold text-amber-300 leading-tight">
+            How to Play Setback
+          </h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">Beginner guide to 7-Card Pitch • 2v2 to 21</p>
+        </div>
+        <button type="button" onclick="closeRulesModal()" aria-label="Close How to Play guide" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold shrink-0 flex items-center justify-center">
+          ✕
+        </button>
       </div>
-      <div class="space-y-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
-        <div>
-          <h4 class="font-bold text-emerald-300 mb-1">1. Deal &amp; Teams</h4>
-          <p class="text-slate-300">2v2 partnerships (you and North vs. West and East). Standard 52-card deck. Each player receives <strong>7 cards</strong> and plays all 7 tricks (no drawing/discarding).</p>
-        </div>
-        <div>
-          <h4 class="font-bold text-emerald-300 mb-1">2. Bidding &amp; Naming Trump</h4>
-          <ul class="list-disc pl-5 text-slate-300 space-y-1">
-            <li>Minimum bid is <strong>2</strong>, maximum is <strong>4</strong>.</li>
-            <li>If everyone passes, the dealer is stuck with a bid of <strong>2</strong> (or may bid higher).</li>
-            <li><strong>Dealer Steal on 4:</strong> If another player bids 4, the dealer may match 4 and steal the bid!</li>
-            <li>The bid winner <strong>names the Trump suit</strong>, then leads Trick 1 with <strong>any card</strong> (the lead does not have to be trump).</li>
-          </ul>
-        </div>
-        <div>
-          <h4 class="font-bold text-emerald-300 mb-1">3. Playing Cards</h4>
-          <ul class="list-disc pl-5 text-slate-300 space-y-1">
-            <li>If <strong>Trump is led</strong>, you must follow trump if you hold any.</li>
-            <li>If a <strong>non-trump suit is led</strong>, you must follow suit <strong>OR you may play Trump at any time!</strong></li>
-            <li>If you have none of the led suit, play any card.</li>
-          </ul>
-        </div>
-        <div>
-          <h4 class="font-bold text-emerald-300 mb-1">4. The 4 Points</h4>
-          <ul class="list-disc pl-5 text-slate-300 space-y-1">
-            <li><strong>High (1 pt):</strong> Highest trump played in the hand.</li>
-            <li><strong>Low (1 pt):</strong> Lowest trump played — awarded to the <strong>team that wins the trick</strong> containing it!</li>
-            <li><strong>Jack (1 pt):</strong> Jack of trump (if dealt) — awarded to the team that captures it.</li>
-            <li><strong>Game (1 pt):</strong> Most card points captured in tricks (<strong>10 = 10</strong>, <strong>A = 4</strong>, <strong>K = 3</strong>, <strong>Q = 2</strong>, <strong>J = 1</strong>). Ties award no point.</li>
-          </ul>
-        </div>
-        <div>
-          <h4 class="font-bold text-emerald-300 mb-1">5. Scoring to 21 &amp; Going Set</h4>
-          <ul class="list-disc pl-5 text-slate-300 space-y-1">
-            <li>If the bidding team makes their bid, they add all points they won. If they fall short, they are <strong>Set</strong> and lose their bid amount (scores can go negative).</li>
-            <li><strong>Must Bid to Win:</strong> The non-bidding team normally cannot reach 21 (capped at 20).</li>
-            <li><strong>Negative Set Exception:</strong> If the bidding team goes set and drops negative (below 0) while the opponents reach <strong>21 or higher</strong>, the opponents immediately win the game!</li>
-          </ul>
-        </div>
+
+      <!-- Single-Row Accessible 3-Tab Bar -->
+      <div id="rules-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="How to Play sections" class="rules-tablist shrink-0 bg-slate-950/75 border-b border-slate-800 px-2 pt-1.5 gap-1">
+        <button type="button" role="tab" id="rules-tab-basics" data-rules-tab="basics" aria-selected="true" tabindex="0" focusgroupstart autofocus onclick="switchRulesTab('basics')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          1. Basics
+        </button>
+        <button type="button" role="tab" id="rules-tab-play" data-rules-tab="play" aria-selected="false" tabindex="-1" onclick="switchRulesTab('play')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          2. Play
+        </button>
+        <button type="button" role="tab" id="rules-tab-scoring" data-rules-tab="scoring" aria-selected="false" tabindex="-1" onclick="switchRulesTab('scoring')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          3. Scoring
+        </button>
       </div>
-      <button onclick="closeRulesModal()" class="game-btn w-full mt-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">
-        Got It
-      </button>
+
+      <!-- Scrollable Tab Panels Container (no gap so hidden="until-found" panels take 0 space) -->
+      <div id="rules-panels-scroll" class="flex-1 min-h-0 overflow-y-auto modal-scroll text-xs sm:text-sm text-slate-200 leading-relaxed">
+
+        <!-- TAB 1: BASICS -->
+        <div id="rules-panel-basics" role="tabpanel" aria-labelledby="rules-tab-basics" tabindex="0">
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="rounded-2xl bg-slate-950/65 border border-emerald-500/25 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1">Deck, Teams &amp; Deal</h2>
+              <p class="text-slate-300">
+                Played with a standard <strong>52-card deck</strong> in <strong>2v2 partnerships</strong> (<strong>Us</strong>: You + North partner vs. <strong>Them</strong>: West + East). Each player gets <strong>7 cards</strong> and plays all <strong>7 tricks</strong> — no drawing or discarding.
+              </p>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-amber-500/25 p-3">
+              <h2 class="font-bold text-amber-300 mb-1">Goal &amp; Trump</h2>
+              <ul class="list-disc pl-4 text-slate-300 space-y-1">
+                <li><strong>Goal:</strong> First team to reach <strong>21 points</strong> wins the match. Up to <strong>4 points</strong> are up for grabs every hand.</li>
+                <li><strong>Trump:</strong> One suit (♠ ♥ ♣ ♦) chosen as the power suit for the hand. Any Trump beats any non-trump card; within Trump, <strong>Ace is highest</strong> down to <strong>2</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-slate-700/70 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1">Winning Bids</h2>
+              <p class="text-slate-300">
+                Before play starts, players bid <strong>2, 3, or 4</strong> points their team expects to win. The highest bidder <strong>names Trump</strong> and leads Trick 1. Make your bid to score all points you won; fall short and your team is <strong>Set</strong> (you lose your bid!).
+              </p>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-slate-700/70 p-3">
+              <h2 class="font-bold text-sky-300 mb-1.5">Bot Rules &amp; Personalities</h2>
+              <p class="text-slate-300 mb-2">
+                In Solo play, pick 1 partner and 2 opponents. Bots follow the exact same bidding, Trump, and legal-play rules as you — each with a distinct style:
+              </p>
+              <ul class="space-y-1 text-[11px] sm:text-xs text-slate-300">
+                <li><strong class="text-rose-300">🔥 Nicole (Ruthless Shark):</strong> Hyper-aggressive; hunts points and tries to set opponents.</li>
+                <li><strong class="text-sky-300">🧠 Brian (Logical Tactician):</strong> Calculated, math-driven bids and high-percentage plays.</li>
+                <li><strong class="text-emerald-300">🤝 Ann (Team Captain):</strong> Balanced, partnership-focused play that sets up her teammate.</li>
+                <li><strong class="text-amber-300">🎲 Hasan (Wildcard Noob):</strong> Unpredictable rookie who takes wild risks and makes blunders.</li>
+              </ul>
+              <p class="text-[11px] text-sky-200/85 mt-2">
+                Tip: Tap <strong>💡 Hint</strong> anytime for a suggested bid or card, or <strong>🃏 Last</strong> to review the previous trick.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: PLAY -->
+        <div id="rules-panel-play" role="tabpanel" aria-labelledby="rules-tab-play" hidden="until-found">
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="rounded-2xl bg-slate-950/65 border border-amber-500/25 p-3">
+              <h2 class="font-bold text-amber-300 mb-1">Step 1: Bidding (Clockwise Once)</h2>
+              <ul class="list-disc pl-4 text-slate-300 space-y-1">
+                <li>Bidding starts to the left of the Dealer (<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[9px] align-middle">D</span>) and goes clockwise once around the table.</li>
+                <li>On your turn, either <strong>Pass</strong> or bid higher than the current bid (<strong>2, 3, or 4</strong>).</li>
+                <li><strong>Stuck Dealer:</strong> If all 3 other players pass, the dealer must bid at least <strong>2</strong> (or may bid 3 or 4).</li>
+                <li><strong>Dealer Steal on 4:</strong> If another player bids <strong>4</strong>, the dealer may match <strong>4</strong> to steal the bid!</li>
+              </ul>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-emerald-500/25 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1">Step 2: Name Trump, Then Lead Any Card</h2>
+              <ul class="list-disc pl-4 text-slate-300 space-y-1">
+                <li>The bid winner picks the <strong>Trump suit</strong> first (♠, ♥, ♣, or ♦).</li>
+                <li>Then the bid winner leads <strong>Trick 1 with any card</strong> in their hand — your opening lead does <strong>not</strong> have to be Trump.</li>
+              </ul>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-slate-700/70 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1">Step 3: Trick-Taking Rules</h2>
+              <ul class="list-disc pl-4 text-slate-300 space-y-1">
+                <li><strong>If Trump is led:</strong> You <strong>must</strong> follow with a Trump card if you hold one.</li>
+                <li><strong>If a non-trump suit is led:</strong> You must follow that suit <strong>OR you may play Trump at any time</strong> (even if you still have the led suit!).</li>
+                <li><strong>Void in the led suit:</strong> Play any card in your hand.</li>
+                <li><strong>Winning a trick:</strong> Highest <strong>Trump</strong> played wins; if no Trump is played, highest card of the <strong>led suit</strong> wins. The winner leads the next trick until all 7 tricks are played.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SCORING -->
+        <div id="rules-panel-scoring" role="tabpanel" aria-labelledby="rules-tab-scoring" hidden="until-found">
+          <div class="p-4 sm:p-5 space-y-3">
+            <div class="rounded-2xl bg-slate-950/65 border border-emerald-500/25 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1.5">The 4 Points Per Hand</h2>
+              <ul class="space-y-1.5 text-slate-300">
+                <li><strong class="text-amber-300">High (1 pt):</strong> Highest Trump played in the hand — awarded to the team that played it.</li>
+                <li><strong class="text-amber-300">Low (1 pt):</strong> Lowest Trump played in the hand — awarded to the <strong>team that wins the trick</strong> containing it!</li>
+                <li><strong class="text-amber-300">Jack (1 pt):</strong> Jack of Trump (if dealt) — awarded to the team that <strong>captures</strong> it in a trick.</li>
+                <li><strong class="text-amber-300">Game (1 pt):</strong> Most card-value points captured across all 7 tricks: <strong>10 = 10</strong>, <strong>A = 4</strong>, <strong>K = 3</strong>, <strong>Q = 2</strong>, <strong>J = 1</strong> (2–9 = 0). Ties award <strong>no</strong> point.</li>
+              </ul>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/65 border border-slate-700/70 p-3">
+              <h2 class="font-bold text-emerald-300 mb-1">Making Bid vs. Going Set</h2>
+              <ul class="list-disc pl-4 text-slate-300 space-y-1">
+                <li><strong>Bid Made:</strong> If the bidding team wins at least their bid, they add <strong>all</strong> points they earned (even more than their bid). Opponents also add any points they won.</li>
+                <li><strong>Set (Setback):</strong> If the bidding team falls short, they score 0 for the hand and <strong>lose their bid amount</strong> (scores can drop below 0!).</li>
+              </ul>
+            </div>
+
+            <div class="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-3">
+              <h2 class="font-bold text-amber-300 mb-1">Winning at 21 &amp; the Negative-Set Win Rule</h2>
+              <ul class="list-disc pl-4 text-slate-200 space-y-1">
+                <li><strong>Must Bid to Win (20-Cap):</strong> Normally, the non-bidding team is capped at <strong>20</strong> and cannot win the game without holding the bid.</li>
+                <li><strong>Negative-Set Win Rule:</strong> If the bidding team goes <strong>Set</strong> and their total score drops <strong>negative (below 0)</strong> while the opponents reach <strong>21 or higher</strong>, the 20-cap lifts and the <strong>opponents immediately win the game!</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Fixed Footer -->
+      <div class="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-800 bg-slate-900/95 flex items-center gap-2">
+        <button id="btn-rules-next-tab" type="button" onclick="nextRulesTab()" class="game-btn px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-amber-200 font-bold text-xs sm:text-sm whitespace-nowrap">
+          Next: Play →
+        </button>
+        <button type="button" onclick="closeRulesModal()" class="game-btn flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">
+          Got It
+        </button>
+      </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ========================================================= -->
   <!-- MODAL: CONFIRM LEAVE GAME                                 -->
@@ -1344,13 +1505,128 @@
       }
     };
 
-    window.openRulesModal = function () {
-      document.getElementById('modal-rules')?.classList.remove('hidden');
+    const RULES_TABS = ['basics', 'play', 'scoring'];
+    const RULES_NEXT_LABELS = {
+      basics: 'Next: Play →',
+      play: 'Next: Scoring →',
+      scoring: 'Back: Basics ↺'
+    };
+    let activeRulesTab = 'basics';
+
+    window.switchRulesTab = function (tabId, focusTab = false) {
+      const target = RULES_TABS.includes(tabId) ? tabId : 'basics';
+      activeRulesTab = target;
+
+      let selectedTabEl = null;
+      for (const id of RULES_TABS) {
+        const isSelected = id === target;
+        const tab = document.getElementById(`rules-tab-${id}`);
+        const panel = document.getElementById(`rules-panel-${id}`);
+        if (tab) {
+          tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          tab.tabIndex = isSelected ? 0 : -1;
+          tab.toggleAttribute('focusgroupstart', isSelected);
+          if (isSelected) selectedTabEl = tab;
+        }
+        if (panel) {
+          if (isSelected) {
+            panel.removeAttribute('hidden');
+            panel.tabIndex = 0;
+          } else {
+            panel.hidden = 'until-found';
+            panel.removeAttribute('tabindex');
+          }
+        }
+      }
+
+      const nextBtn = document.getElementById('btn-rules-next-tab');
+      if (nextBtn) nextBtn.textContent = RULES_NEXT_LABELS[target];
+
+      const scroller = document.getElementById('rules-panels-scroll');
+      if (scroller) scroller.scrollTop = 0;
+
+      if (selectedTabEl) {
+        try {
+          selectedTabEl.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+        } catch (_) {
+          selectedTabEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+        if (focusTab) selectedTabEl.focus();
+      }
+    };
+
+    window.nextRulesTab = function () {
+      const idx = RULES_TABS.indexOf(activeRulesTab);
+      const nextId = RULES_TABS[(idx + 1) % RULES_TABS.length];
+      window.switchRulesTab(nextId);
+    };
+
+    window.openRulesModal = function (initialTab = 'basics') {
+      const dialog = document.getElementById('modal-rules');
+      if (!dialog) return;
+      window.switchRulesTab(initialTab);
+      if (!dialog.open) {
+        dialog.showModal();
+      }
     };
 
     window.closeRulesModal = function () {
-      document.getElementById('modal-rules')?.classList.add('hidden');
+      const dialog = document.getElementById('modal-rules');
+      if (dialog && dialog.open) {
+        dialog.close();
+      }
     };
+
+    function initRulesGuide() {
+      const dialog = document.getElementById('modal-rules');
+      const tablist = document.getElementById('rules-tablist');
+
+      if (tablist) {
+        tablist.addEventListener('keydown', (e) => {
+          const currentIdx = RULES_TABS.indexOf(activeRulesTab);
+          if (currentIdx === -1) return;
+          let nextIdx = null;
+          if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % RULES_TABS.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + RULES_TABS.length) % RULES_TABS.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = RULES_TABS.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            window.switchRulesTab(RULES_TABS[nextIdx], true);
+          }
+        });
+      }
+
+      // Sync tab selection when browser Find-in-Page matches inside a hidden="until-found" panel
+      for (const id of RULES_TABS) {
+        const panel = document.getElementById(`rules-panel-${id}`);
+        if (panel) {
+          panel.addEventListener('beforematch', () => window.switchRulesTab(id));
+        }
+      }
+
+      if (dialog) {
+        dialog.addEventListener('close', () => {
+          dialog.returnValue = '';
+        });
+
+        // Light-dismiss fallback when <dialog closedby="any"> is not natively supported
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          const outside = (e) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          dialog.addEventListener('pointerdown', (e) => {
+            pressedOutside = outside(e);
+          });
+          dialog.addEventListener('pointerup', (e) => {
+            if (pressedOutside && outside(e) && dialog.open) dialog.close();
+            pressedOutside = false;
+          });
+        }
+      }
+    }
 
     window.openLeaveModal = function () {
       document.getElementById('modal-leave')?.classList.remove('hidden');
@@ -3279,6 +3555,7 @@
     // =========================================================================
     function bootstrapApp() {
       initHomeScreenAppIcon();
+      initRulesGuide();
       renderPersonaSelector();
       initFirebase();
     }
