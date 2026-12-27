@@ -390,12 +390,12 @@
         </button>
       </div>
 
-      <!-- Mode Selector Tabs (Online Room UI hidden for minimalist solo experience; functionality preserved) -->
-      <div class="hidden grid-cols-2 gap-2 p-1 bg-slate-900/90 rounded-2xl border border-slate-700/70 mb-4">
-        <button id="tab-solo" onclick="switchLobbyTab('solo')" class="game-btn py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-b from-emerald-600 to-emerald-700 text-white shadow">
+      <!-- Mode Selector Tabs (Solo vs. Real-Time Online Room) -->
+      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-900/90 rounded-2xl border border-slate-700/70 mb-4">
+        <button id="tab-solo" type="button" onclick="switchLobbyTab('solo')" class="game-btn py-2 px-3 rounded-xl text-xs font-bold bg-gradient-to-b from-emerald-600 to-emerald-700 text-white shadow">
           🤖 1P vs. 3 Bots
         </button>
-        <button id="tab-online" onclick="switchLobbyTab('online')" class="game-btn py-2 px-3 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
+        <button id="tab-online" type="button" onclick="switchLobbyTab('online')" class="game-btn py-2 px-3 rounded-xl text-xs font-bold text-slate-300 hover:text-white">
           🌐 Online Room
         </button>
       </div>
@@ -429,9 +429,9 @@
         </button>
       </div>
 
-      <!-- ONLINE ROOM PANEL (Hidden for now; full P2P/Firestore room functionality preserved) -->
-      <div id="panel-online" class="hidden space-y-4">
-        <!-- Connection Status / Full User ID -->
+      <!-- ONLINE ROOM PANEL (Real-Time Cloud Firestore Multiplayer) -->
+      <div id="panel-online" class="hidden space-y-3.5">
+        <!-- Connection Status / Player ID -->
         <div id="online-auth-box" class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-2.5 text-[11px] text-slate-300 flex flex-col gap-1">
           <div class="flex items-center justify-between">
             <span class="font-semibold text-emerald-300" id="online-status-text">Connecting to multiplayer...</span>
@@ -444,20 +444,21 @@
 
         <!-- Create / Join Controls (shown when not inside a room lobby) -->
         <div id="online-entry-controls" class="space-y-3">
-          <button id="btn-create-room" onclick="createOnlineRoom()" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-sm shadow-lg">
-            ✨ Host New Room
+          <button id="btn-create-room" type="button" onclick="createOnlineRoom()" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-sm shadow-lg">
+            ✨ Create Room
           </button>
 
           <div class="flex items-center gap-2 text-xs text-slate-500">
             <div class="flex-1 h-px bg-slate-700/70"></div>
-            <span>OR JOIN WITH CODE</span>
+            <span>OR JOIN WITH 4-LETTER CODE</span>
             <div class="flex-1 h-px bg-slate-700/70"></div>
           </div>
 
           <div class="flex gap-2">
-            <input id="join-code-input" type="text" maxlength="4" placeholder="ABCD"
+            <input id="join-code-input" type="text" maxlength="4" placeholder="ABCD" aria-label="4-letter room code"
+              onkeydown="if(event.key==='Enter') joinOnlineRoom()"
               class="w-32 bg-slate-900 border border-slate-600 focus:border-amber-400 rounded-xl px-3 py-2.5 text-center text-base font-extrabold tracking-[0.25em] uppercase text-amber-300 outline-none" />
-            <button id="btn-join-room" onclick="joinOnlineRoom()" class="game-btn flex-1 py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow">
+            <button id="btn-join-room" type="button" onclick="joinOnlineRoom()" class="game-btn flex-1 py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow">
               Join Room
             </button>
           </div>
@@ -470,16 +471,16 @@
               <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Room Code (Share with friends)</div>
               <div id="lobby-room-code" class="text-2xl font-extrabold tracking-[0.25em] text-amber-300 font-mono">----</div>
             </div>
-            <button onclick="copyRoomCode()" class="game-btn px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+            <button type="button" onclick="copyRoomCode()" class="game-btn px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
               📋 Copy
             </button>
           </div>
 
-          <!-- 4 Seat Picker (2v2 Teams) -->
+          <!-- 4 Seat Picker (2v2 Teams + Bot Fill Selector) -->
           <div>
-            <div class="flex items-center justify-between text-[11px] text-slate-300 mb-2">
-              <span>Tap any Bot seat to switch teams</span>
-              <span class="text-emerald-300 font-semibold">Team A: N/S • Team B: E/W</span>
+            <div class="flex items-center justify-between text-[11px] text-slate-300 mb-2 gap-2">
+              <span id="lobby-seat-help">Tap any Bot seat to switch teams</span>
+              <span id="lobby-player-count" class="text-emerald-300 font-semibold whitespace-nowrap">1/4 Humans</span>
             </div>
             <div id="lobby-seats-grid" class="grid grid-cols-2 gap-2"></div>
           </div>
@@ -494,10 +495,10 @@
           </div>
 
           <div class="flex gap-2">
-            <button onclick="leaveOnlineRoom()" class="game-btn px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-xs font-bold">
+            <button type="button" onclick="leaveOnlineRoom()" class="game-btn px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-xs font-bold">
               Leave
             </button>
-            <button id="btn-start-online" onclick="startOnlineGame()" class="game-btn flex-1 py-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow-lg">
+            <button id="btn-start-online" type="button" onclick="startOnlineGame()" class="game-btn flex-1 py-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow-lg">
               Deal &amp; Start (Empty Seats = Bots)
             </button>
             <div id="waiting-for-host-msg" class="hidden flex-1 py-3 px-3 rounded-xl bg-slate-900/90 border border-emerald-500/30 text-center text-xs text-emerald-300 font-semibold">
@@ -695,6 +696,21 @@
           <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
             <div id="summary-bar-them" class="h-full bg-rose-400 rounded-full transition-all" style="width: 0%"></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Two-Party Multiplayer Outcome Confirmation Banner -->
+      <div id="summary-pending-box" class="hidden mb-3 rounded-2xl bg-sky-950/80 border border-sky-400/50 p-3 text-center space-y-2">
+        <div id="summary-pending-text" class="text-xs font-semibold text-sky-100">
+          Confirming final match outcome...
+        </div>
+        <div id="summary-pending-buttons" class="hidden flex gap-2">
+          <button type="button" onclick="confirmOnlineGameOver()" class="game-btn flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">
+            ✓ Confirm Score
+          </button>
+          <button type="button" onclick="rejectOnlineGameOver()" class="game-btn px-3 py-2 rounded-xl bg-rose-900/80 border border-rose-400/50 text-rose-100 font-bold text-xs">
+            Dispute
+          </button>
         </div>
       </div>
 
@@ -1606,15 +1622,12 @@
         await firebaseFns.setDoc(userRef, payload);
         userProfileDoc = payload;
 
-        // Sync non-empty displayName to existing leaderboard entry if present
+        // Sync non-empty displayName to existing leaderboard entry without touching server cooldown updatedAt
         const lbRef = firebaseFns.doc(db, 'leaderboard', currentUser.uid);
         const lbSnap = await firebaseFns.getDoc(lbRef);
         if (lbSnap.exists()) {
-          const prevLb = lbSnap.data();
-          const lbUpdatedAt = Math.max(now, (prevLb.updatedAt || 0) + 1);
           await firebaseFns.updateDoc(lbRef, {
-            displayName: safeName,
-            updatedAt: lbUpdatedAt
+            displayName: safeName
           });
         }
 
@@ -1805,8 +1818,15 @@
         const nextLosses = prevLosses + (won ? 0 : 1);
         const nextGames = nextWins + nextLosses;
         const nextWinRate = nextGames === 0 ? 0 : Math.round((nextWins / nextGames) * 100);
-        const margin = scoreUs - scoreThem;
-        const nextBestMargin = prevGames === 0 ? margin : Math.max(prev.bestMargin, margin);
+        const margin = Math.max(-200, Math.min(200, scoreUs - scoreThem));
+        let nextBestMargin;
+        if (prevGames === 0) {
+          nextBestMargin = margin;
+        } else if (!won && prevWins > 0) {
+          nextBestMargin = Math.max(-200, Math.min(200, prev.bestMargin));
+        } else {
+          nextBestMargin = Math.max(-200, Math.min(200, Math.max(prev.bestMargin, margin)));
+        }
 
         const vsBots = createEmptyVsBots();
         for (const botId of PERSONA_ORDER) {
@@ -1822,7 +1842,6 @@
           }
         }
 
-        const nextUpdatedAt = Math.max(now, (prev?.updatedAt || 0) + 1);
         const nextEntry = {
           uid: currentUser.uid,
           displayName,
@@ -1832,10 +1851,10 @@
           winRate: nextWinRate,
           bestMargin: nextBestMargin,
           vsBots,
-          updatedAt: nextUpdatedAt
+          updatedAt: firebaseFns.serverTimestamp()
         };
         await firebaseFns.setDoc(lbRef, nextEntry);
-        cachedMyStats = nextEntry;
+        cachedMyStats = { ...nextEntry, updatedAt: now };
         statsLoadedOnce = false;
       } catch (err) {
         handleFirestoreError(err, 'write', lbPath);
@@ -2141,7 +2160,10 @@
           if (initializedUid !== user.uid) {
             initializedUid = user.uid;
             await loadOrCreatePlayerProfile();
-            await loadSavedSoloGameOnInit();
+            const reconnected = await reconnectOnlineRoomOnInit();
+            if (!reconnected) {
+              await loadSavedSoloGameOnInit();
+            }
           }
         });
       } catch (err) {
@@ -2667,6 +2689,9 @@
     }
 
     function evaluateTrickWinner(trick, trumpSuit) {
+      if (!trick || trick.length === 0) {
+        return { seat: 0, card: null, team: 0 };
+      }
       const ledSuit = trick[0].card.suit;
       let winner = trick[0];
 
@@ -3571,8 +3596,8 @@
         `;
       }).join('');
 
-      // End-of-Hand / Game-Over Modal
-      if (st.phase === 'HAND_END' || st.phase === 'GAME_OVER') {
+      // End-of-Hand / Game-Over Modal (including two-party PENDING_GAME_OVER)
+      if (st.phase === 'HAND_END' || st.phase === 'GAME_OVER' || st.phase === 'PENDING_GAME_OVER') {
         renderHandSummaryModal(st);
       } else {
         document.getElementById('modal-hand-summary').classList.add('hidden');
@@ -3591,7 +3616,8 @@
 
       const myTeam = mySeat % 2;
       const oppTeam = 1 - myTeam;
-      const isGameOver = st.phase === 'GAME_OVER';
+      const isPendingGameOver = st.phase === 'PENDING_GAME_OVER';
+      const isGameOver = st.phase === 'GAME_OVER' || isPendingGameOver;
       const weWonGame = isGameOver && sum.winnerTeam === myTeam;
       const weBid = sum.bidTeam === myTeam;
 
@@ -3601,7 +3627,9 @@
       const gloatBox = document.getElementById('summary-gloat-box');
 
       if (isGameOver) {
-        badge.textContent = weWonGame ? '🏆 MATCH VICTORY 🏆' : 'MATCH COMPLETE';
+        badge.textContent = isPendingGameOver
+          ? '⏳ CONFIRMING FINAL SCORE'
+          : (weWonGame ? '🏆 MATCH VICTORY 🏆' : 'MATCH COMPLETE');
         badge.className = `inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-1.5 ${weWonGame ? 'bg-amber-400 text-slate-950' : 'bg-rose-600 text-white'}`;
         title.textContent = weWonGame ? 'Your Team Wins!' : 'Opponents Win!';
         subtitle.textContent = `Final Score: Us ${sum.newScores[myTeam]} — Them ${sum.newScores[oppTeam]}`;
@@ -3702,21 +3730,41 @@
       document.getElementById('summary-bar-us').style.width = `${Math.max(0, Math.min(100, (sum.newScores[myTeam] / 21) * 100))}%`;
       document.getElementById('summary-bar-them').style.width = `${Math.max(0, Math.min(100, (sum.newScores[oppTeam] / 21) * 100))}%`;
 
-      // Next Hand / Rematch button (Host controls in online mode)
+      // Two-Party Outcome Confirmation Banner (Online Multi-Human Rooms)
+      const pendingBox = document.getElementById('summary-pending-box');
+      const pendingText = document.getElementById('summary-pending-text');
+      const pendingBtns = document.getElementById('summary-pending-buttons');
       const nextBtn = document.getElementById('btn-next-hand');
       const waitMsg = document.getElementById('summary-waiting-host');
       const statsBtn = document.getElementById('btn-summary-stats');
+
       if (statsBtn) {
-        statsBtn.classList.toggle('hidden', !(isGameOver && appMode === 'solo'));
+        statsBtn.classList.toggle('hidden', !(st.phase === 'GAME_OVER' && appMode === 'solo'));
       }
-      if (appMode === 'online' && !isHost) {
+
+      if (isPendingGameOver && appMode === 'online' && onlineRoomData) {
+        const canAdjudicate = canLocalUserAdjudicatePendingGameOver(onlineRoomData);
+        if (pendingBox) pendingBox.classList.remove('hidden');
+        if (pendingText) {
+          pendingText.textContent = canAdjudicate
+            ? 'Please confirm the final match score (or dispute if incorrect):'
+            : 'Waiting for opponent to confirm the final match score...';
+        }
+        if (pendingBtns) pendingBtns.classList.toggle('hidden', !canAdjudicate);
         nextBtn.classList.add('hidden');
-        waitMsg.classList.remove('hidden');
-        waitMsg.textContent = isGameOver ? 'Waiting for Host to start a new match...' : 'Waiting for Host to deal next hand...';
-      } else {
-        nextBtn.classList.remove('hidden');
         waitMsg.classList.add('hidden');
-        nextBtn.textContent = isGameOver ? 'Play New Match' : 'Deal Next Hand';
+      } else {
+        if (pendingBox) pendingBox.classList.add('hidden');
+        if (pendingBtns) pendingBtns.classList.add('hidden');
+        if (appMode === 'online' && !isHost) {
+          nextBtn.classList.add('hidden');
+          waitMsg.classList.remove('hidden');
+          waitMsg.textContent = isGameOver ? 'Waiting for Host to start a new match...' : 'Waiting for Host to deal next hand...';
+        } else {
+          nextBtn.classList.remove('hidden');
+          waitMsg.classList.add('hidden');
+          nextBtn.textContent = isGameOver ? 'Play New Match' : 'Deal Next Hand';
+        }
       }
 
       document.getElementById('modal-hand-summary').classList.remove('hidden');
@@ -3805,23 +3853,48 @@
     }
 
     async function commitGameState(newState) {
-      gameState = newState;
       activeHintCardId = null;
       activeHintSuit = null;
       document.getElementById('hint-banner').classList.add('hidden');
 
       if (appMode === 'online' && onlineRoomCode && firebaseReady && currentUser && firebaseFns) {
+        if (!onlineRoomData || onlineRoomData.status !== 'PLAYING') return;
+
+        // Strict client-side turn guard matching Firestore security rules
+        const phase = onlineRoomData.gamePhase;
+        const turnUid = onlineRoomData.activeTurnUid || '';
+        const isHumanTurn = (phase === 'BIDDING' || phase === 'NAMING_TRUMP' || phase === 'PLAYING') && turnUid !== '';
+        if (isHumanTurn && turnUid !== currentUser.uid) {
+          showToast('Wait for your turn!', 'info');
+          return;
+        }
+        if (!isHumanTurn && !isHost) {
+          return;
+        }
+
         try {
           const roomRef = getRoomDocRef(onlineRoomCode);
-          await firebaseFns.updateDoc(roomRef, {
-            gameStateJson: JSON.stringify(newState),
-            updatedAt: Date.now()
+          await firebaseFns.runTransaction(db, async (tx) => {
+            const snap = await tx.get(roomRef);
+            if (!snap.exists()) throw new Error('Room not found');
+            const liveRoom = snap.data();
+            if (liveRoom.status !== 'PLAYING') return;
+
+            const livePhase = liveRoom.gamePhase;
+            const liveTurnUid = liveRoom.activeTurnUid || '';
+            const liveHumanTurn = (livePhase === 'BIDDING' || livePhase === 'NAMING_TRUMP' || livePhase === 'PLAYING') && liveTurnUid !== '';
+            if (liveHumanTurn && liveTurnUid !== currentUser.uid) return;
+            if (!liveHumanTurn && liveRoom.hostUid !== currentUser.uid) return;
+
+            const patch = buildOnlineRoomStatePatch(newState, liveRoom);
+            tx.update(roomRef, patch);
           });
         } catch (err) {
-          console.error('Failed to sync state:', err);
-          showToast('Sync error — retrying...', 'error');
+          handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
+          showToast('Move could not be synced — please try again.', 'error');
         }
       } else {
+        gameState = newState;
         renderGame();
         if (appMode === 'solo') {
           if (newState.phase === 'GAME_OVER') {
@@ -3916,9 +3989,13 @@
     window.handleNextHandClick = function () {
       if (!gameState) return;
       if (appMode === 'online' && !isHost) return;
+      if (gameState.phase === 'PENDING_GAME_OVER') return;
       sfxDeal();
       const prev = gameState.phase === 'GAME_OVER' ? null : gameState;
       const nextState = createHandState(prev, gameState.seats, gameState.settings);
+      if (appMode === 'online' && onlineRoomData) {
+        nextState.seq = (onlineRoomData.seq || gameState.seq || 0) + 1;
+      }
       nextState.matchId = prev?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       commitGameState(nextState);
     };
@@ -3959,10 +4036,10 @@
     };
 
     // =========================================================================
-    // ONLINE MULTIPLAYER (FIRESTORE ROOM CODES + SEAT PICKER + BOT FILL)
+    // ONLINE MULTIPLAYER (REAL-TIME FIRESTORE /rooms/{roomCode} SYNC)
     // =========================================================================
     function generateRoomCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
       let code = '';
       for (let i = 0; i < 4; i++) {
         code += chars[Math.floor(Math.random() * chars.length)];
@@ -3971,100 +4048,282 @@
     }
 
     function getRoomDocRef(code) {
-      // RULE 1: Strict public data path
-      return firebaseFns.doc(db, 'artifacts', appId, 'public', 'data', 'pitch_rooms', code);
+      return firebaseFns.doc(db, 'rooms', code);
+    }
+
+    function saveActiveRoomCode(code) {
+      try {
+        if (code) {
+          sessionStorage.setItem('setback_active_room', code);
+          localStorage.setItem('setback_last_room', code);
+        } else {
+          sessionStorage.removeItem('setback_active_room');
+          localStorage.removeItem('setback_last_room');
+        }
+      } catch (_) {}
+    }
+
+    function getUnusedBotPersona(seats) {
+      const used = new Set();
+      for (let s = 0; s < 4; s++) {
+        const seat = seats[String(s)];
+        if (seat && seat.type === 'bot' && seat.personaId) {
+          used.add(seat.personaId);
+        }
+      }
+      return PERSONA_ORDER.find(pid => !used.has(pid)) || 'hasan';
+    }
+
+    function canLocalUserAdjudicatePendingGameOver(roomData) {
+      if (!roomData || !currentUser || roomData.gamePhase !== 'PENDING_GAME_OVER') return false;
+      const uid = currentUser.uid;
+      if (uid === roomData.hostUid || !(roomData.memberUids || []).includes(uid)) return false;
+
+      const losingTeam = 1 - roomData.proposedWinnerTeam;
+      const losingSeatKeys = losingTeam === 0 ? ['0', '2'] : ['1', '3'];
+      const hasOpposingNonHost = losingSeatKeys.some((k) => {
+        const s = roomData.seats?.[k];
+        return s && s.type === 'human' && s.uid && s.uid !== roomData.hostUid;
+      });
+      if (hasOpposingNonHost) {
+        return losingSeatKeys.some((k) => {
+          const s = roomData.seats?.[k];
+          return s && s.type === 'human' && s.uid === uid && s.uid !== roomData.hostUid;
+        });
+      }
+      return true;
+    }
+
+    function buildOnlineRoomStatePatch(nextState, prevRoom, extra = {}) {
+      const nextSeq = (prevRoom.seq || 0) + 1;
+      const cloned = cloneState(nextState);
+      cloned.seq = nextSeq;
+
+      const memberCount = (prevRoom.memberUids || []).length;
+      const rawPhase = cloned.phase;
+      const isMultiHumanGameOver = rawPhase === 'GAME_OVER' && memberCount > 1;
+      const finalPhase = isMultiHumanGameOver ? 'PENDING_GAME_OVER' : rawPhase;
+      cloned.phase = finalPhase;
+
+      const isActiveTurnPhase = finalPhase === 'BIDDING' || finalPhase === 'NAMING_TRUMP' || finalPhase === 'PLAYING';
+      const activeTurnSeat = isActiveTurnPhase ? Math.trunc(cloned.turn) : -1;
+      let activeTurnUid = '';
+      if (isActiveTurnPhase) {
+        const seatObj = prevRoom.seats?.[String(activeTurnSeat)];
+        if (seatObj && seatObj.type === 'human' && seatObj.uid) {
+          activeTurnUid = seatObj.uid;
+        }
+      }
+
+      const trickCardsPlayed = finalPhase === 'TRICK_END'
+        ? 4
+        : (finalPhase === 'PLAYING' ? (cloned.currentTrick?.length || 0) : 0);
+
+      let scoreTeam0 = Math.max(-200, Math.min(200, Math.trunc(cloned.scores?.[0] || 0)));
+      let scoreTeam1 = Math.max(-200, Math.min(200, Math.trunc(cloned.scores?.[1] || 0)));
+      let pendingScoreTeam0 = 0;
+      let pendingScoreTeam1 = 0;
+      let proposedWinnerTeam = -1;
+      let outcomeConfirmedByUids = [];
+
+      if (isMultiHumanGameOver) {
+        // Keep committed scores unchanged until opposing/non-host player confirms
+        pendingScoreTeam0 = scoreTeam0;
+        pendingScoreTeam1 = scoreTeam1;
+        scoreTeam0 = Math.max(-200, Math.min(200, Math.trunc(prevRoom.scoreTeam0 || 0)));
+        scoreTeam1 = Math.max(-200, Math.min(200, Math.trunc(prevRoom.scoreTeam1 || 0)));
+        proposedWinnerTeam = cloned.winnerTeam === 0 ? 0 : 1;
+        outcomeConfirmedByUids = [prevRoom.hostUid];
+      } else if (finalPhase === 'GAME_OVER') {
+        proposedWinnerTeam = cloned.winnerTeam === 0 ? 0 : 1;
+        outcomeConfirmedByUids = [prevRoom.hostUid];
+      }
+
+      const highBid = Math.trunc(cloned.highBid || 0);
+      const highBidder = (cloned.highBidder === null || cloned.highBidder === undefined)
+        ? -1
+        : Math.trunc(cloned.highBidder);
+
+      return {
+        ...extra,
+        gamePhase: finalPhase,
+        dealer: Math.trunc(cloned.dealer),
+        handNumber: Math.max(1, Math.min(200, Math.trunc(cloned.handNumber || 1))),
+        trumpSuit: cloned.trumpSuit || '',
+        scoreTeam0,
+        scoreTeam1,
+        pendingScoreTeam0,
+        pendingScoreTeam1,
+        highBid,
+        highBidder,
+        activeTurnSeat,
+        activeTurnUid,
+        seq: nextSeq,
+        bidsSubmitted: Math.trunc(cloned.bidsSubmitted || 0),
+        trickNumber: Math.max(1, Math.min(7, Math.trunc(cloned.trickNumber || 1))),
+        trickCardsPlayed,
+        proposedWinnerTeam,
+        outcomeConfirmedByUids,
+        gameStateJson: JSON.stringify(cloned),
+        updatedAt: firebaseFns.serverTimestamp()
+      };
+    }
+
+    async function reconnectOnlineRoomOnInit() {
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) return false;
+      let savedCode = null;
+      try {
+        const urlRoom = new URLSearchParams(window.location.search).get('room');
+        savedCode = (urlRoom || sessionStorage.getItem('setback_active_room') || localStorage.getItem('setback_last_room') || '').trim().toUpperCase();
+      } catch (_) {}
+
+      if (!savedCode || !/^[A-Z]{4}$/.test(savedCode)) return false;
+
+      try {
+        const snap = await firebaseFns.getDoc(getRoomDocRef(savedCode));
+        if (!snap.exists()) {
+          saveActiveRoomCode(null);
+          return false;
+        }
+        const data = snap.data();
+        if (!(data.memberUids || []).includes(currentUser.uid)) {
+          saveActiveRoomCode(null);
+          return false;
+        }
+        window.switchLobbyTab('online');
+        subscribeToOnlineRoom(savedCode);
+        showToast(`Reconnected to Room ${savedCode}!`, 'success');
+        return true;
+      } catch (_) {
+        saveActiveRoomCode(null);
+        return false;
+      }
     }
 
     window.createOnlineRoom = async function () {
-      if (!firebaseReady || !currentUser || !firebaseFns) {
-        showToast('Online multiplayer is not ready yet.', 'error');
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) {
+        showToast('Online multiplayer is still connecting — try again in a moment.', 'error');
         return;
       }
-      const code = generateRoomCode();
-      const name = getPlayerDisplayName();
-      const roomDoc = {
-        roomCode: code,
-        hostUid: currentUser.uid,
-        status: 'LOBBY',
-        settings: {
-          setUncapMode: 'negative_total'
-        },
-        seats: {
-          '0': { type: 'human', uid: currentUser.uid, name, personaId: null },
-          '1': makeBotSeat('nicole'),
-          '2': makeBotSeat('ann'),
-          '3': makeBotSeat('brian')
-        },
-        gameStateJson: null,
-        updatedAt: Date.now()
-      };
+      const name = getSafeNonEmptyDisplayName();
 
-      try {
-        await firebaseFns.setDoc(getRoomDocRef(code), roomDoc);
-        subscribeToOnlineRoom(code);
-        showToast(`Room ${code} created! Share the code with friends.`, 'success');
-      } catch (err) {
-        console.error('Create room error:', err);
-        showToast('Could not create room. Please try again.', 'error');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = generateRoomCode();
+        const ref = getRoomDocRef(code);
+        try {
+          const existing = await firebaseFns.getDoc(ref);
+          if (existing.exists()) continue;
+
+          const roomDoc = {
+            roomCode: code,
+            hostUid: currentUser.uid,
+            status: 'LOBBY',
+            memberUids: [currentUser.uid],
+            seats: {
+              '0': { type: 'human', uid: currentUser.uid, name, personaId: null },
+              '1': makeBotSeat('nicole'),
+              '2': makeBotSeat('ann'),
+              '3': makeBotSeat('brian')
+            },
+            settings: {
+              setUncapMode: 'negative_total'
+            },
+            gamePhase: 'LOBBY',
+            dealer: 3,
+            handNumber: 0,
+            trumpSuit: '',
+            scoreTeam0: 0,
+            scoreTeam1: 0,
+            pendingScoreTeam0: 0,
+            pendingScoreTeam1: 0,
+            highBid: 0,
+            highBidder: -1,
+            activeTurnSeat: -1,
+            activeTurnUid: '',
+            seq: 0,
+            bidsSubmitted: 0,
+            trickNumber: 0,
+            trickCardsPlayed: 0,
+            proposedWinnerTeam: -1,
+            outcomeConfirmedByUids: [],
+            gameStateJson: '',
+            createdAt: firebaseFns.serverTimestamp(),
+            updatedAt: firebaseFns.serverTimestamp()
+          };
+
+          await firebaseFns.setDoc(ref, roomDoc);
+          subscribeToOnlineRoom(code);
+          showToast(`Room ${code} created! Share the code with friends.`, 'success');
+          return;
+        } catch (err) {
+          handleFirestoreError(err, 'create', `rooms/${code}`);
+          showToast('Could not create room. Please try again.', 'error');
+          return;
+        }
       }
+      showToast('Could not allocate a unique room code. Please try again.', 'error');
     };
 
     window.joinOnlineRoom = async function () {
-      if (!firebaseReady || !currentUser || !firebaseFns) {
-        showToast('Online multiplayer is not ready yet.', 'error');
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) {
+        showToast('Online multiplayer is still connecting — try again in a moment.', 'error');
         return;
       }
       const code = (document.getElementById('join-code-input').value || '').trim().toUpperCase();
-      if (code.length !== 4) {
-        showToast('Enter a valid 4-character room code.', 'error');
+      if (!/^[A-Z]{4}$/.test(code)) {
+        showToast('Enter a valid 4-letter room code (A–Z).', 'error');
         return;
       }
 
       try {
         const ref = getRoomDocRef(code);
-        const snap = await firebaseFns.getDoc(ref);
-        if (!snap.exists()) {
-          showToast(`Room "${code}" not found.`, 'error');
-          return;
-        }
-        const data = snap.data();
-        const seats = structuredClone(data.seats);
+        const result = await firebaseFns.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return { error: `Room "${code}" not found.` };
 
-        // Check if already seated
-        let existingSeat = null;
-        for (let s = 0; s < 4; s++) {
-          if (seats[String(s)] && seats[String(s)].uid === currentUser.uid) {
-            existingSeat = s;
-            break;
+          const data = snap.data();
+          const memberUids = Array.isArray(data.memberUids) ? [...data.memberUids] : [];
+          if (memberUids.includes(currentUser.uid)) {
+            return { ok: true, reconnected: true };
           }
-        }
-
-        if (existingSeat === null) {
           if (data.status !== 'LOBBY') {
-            showToast('That game has already started.', 'error');
-            return;
+            return { error: 'That game has already started.' };
           }
+
+          const seats = structuredClone(data.seats);
           // Prefer Seat 2 (Partner), then 1, then 3, then 0
           const preferredOrder = [2, 1, 3, 0];
           const openSeat = preferredOrder.find(s => seats[String(s)] && seats[String(s)].type === 'bot');
           if (openSeat === undefined) {
-            showToast('Room is already full (4/4 players).', 'error');
-            return;
+            return { error: 'Room is already full (4/4 players).' };
           }
+
           seats[String(openSeat)] = {
             type: 'human',
             uid: currentUser.uid,
-            name: getPlayerDisplayName(),
+            name: getSafeNonEmptyDisplayName(),
             personaId: null
           };
-          await firebaseFns.updateDoc(ref, { seats, updatedAt: Date.now() });
+          memberUids.push(currentUser.uid);
+
+          tx.update(ref, {
+            seats,
+            memberUids,
+            updatedAt: firebaseFns.serverTimestamp()
+          });
+          return { ok: true, reconnected: false };
+        });
+
+        if (result.error) {
+          showToast(result.error, 'error');
+          return;
         }
 
         subscribeToOnlineRoom(code);
-        showToast(`Joined Room ${code}!`, 'success');
+        showToast(result.reconnected ? `Reconnected to Room ${code}!` : `Joined Room ${code}!`, 'success');
       } catch (err) {
-        console.error('Join room error:', err);
-        showToast('Failed to join room.', 'error');
+        handleFirestoreError(err, 'update', `rooms/${code}`);
+        showToast('Could not join room (check code or game may have started).', 'error');
       }
     };
 
@@ -4072,36 +4331,97 @@
       if (roomUnsubscribe) roomUnsubscribe();
       onlineRoomCode = code;
       appMode = 'online';
+      saveActiveRoomCode(code);
 
       const ref = getRoomDocRef(code);
       roomUnsubscribe = firebaseFns.onSnapshot(
         ref,
         (snap) => {
           if (!snap.exists()) {
-            showToast('Room was closed.', 'error');
-            leaveOnlineRoom();
+            showToast('Room was closed by the host.', 'info');
+            saveActiveRoomCode(null);
+            if (roomUnsubscribe) {
+              roomUnsubscribe();
+              roomUnsubscribe = null;
+            }
+            onlineRoomCode = null;
+            onlineRoomData = null;
+            gameState = null;
+            appMode = 'solo';
+            document.getElementById('modal-hand-summary')?.classList.add('hidden');
+            document.getElementById('game-hud')?.classList.add('hidden');
+            document.getElementById('game-table')?.classList.add('hidden');
+            document.getElementById('lobby-screen')?.classList.remove('hidden');
+            document.getElementById('online-room-lobby')?.classList.add('hidden');
+            document.getElementById('online-entry-controls')?.classList.remove('hidden');
             return;
           }
+
           const data = snap.data();
           onlineRoomData = data;
-          isHost = currentUser && data.hostUid === currentUser.uid;
+          isHost = Boolean(currentUser && data.hostUid === currentUser.uid);
 
-          // Find my seat
+          // Resolve local player's seat index (0..3)
           for (let s = 0; s < 4; s++) {
-            if (data.seats[String(s)]?.uid === currentUser?.uid) {
+            if (data.seats?.[String(s)]?.uid === currentUser?.uid) {
               mySeat = s;
               break;
             }
           }
 
           if (data.status === 'LOBBY') {
+            gameState = null;
+            document.getElementById('game-hud')?.classList.add('hidden');
+            document.getElementById('game-table')?.classList.add('hidden');
+            document.getElementById('lobby-screen')?.classList.remove('hidden');
             renderOnlineLobbyUI(data);
           } else if (data.status === 'PLAYING' && data.gameStateJson) {
             try {
               const parsed = JSON.parse(data.gameStateJson);
+              // Always synchronize with rules-enforced top-level Firestore room fields
+              parsed.seq = data.seq;
+              parsed.phase = data.gamePhase;
+              if (typeof data.dealer === 'number') parsed.dealer = data.dealer;
+              if (typeof data.handNumber === 'number') parsed.handNumber = data.handNumber;
+              parsed.trumpSuit = data.trumpSuit || null;
+              if (typeof data.highBid === 'number') parsed.highBid = data.highBid;
+              parsed.highBidder = typeof data.highBidder === 'number' && data.highBidder >= 0 ? data.highBidder : null;
+              if (typeof data.bidsSubmitted === 'number') parsed.bidsSubmitted = data.bidsSubmitted;
+              if (typeof data.trickNumber === 'number') parsed.trickNumber = data.trickNumber;
+              if (typeof data.activeTurnSeat === 'number' && data.activeTurnSeat >= 0) {
+                parsed.turn = data.activeTurnSeat;
+              }
+              if (data.gamePhase === 'PENDING_GAME_OVER') {
+                parsed.scores = [data.pendingScoreTeam0, data.pendingScoreTeam1];
+                parsed.winnerTeam = data.proposedWinnerTeam;
+              } else if (data.gamePhase === 'GAME_OVER') {
+                parsed.scores = [data.scoreTeam0, data.scoreTeam1];
+                parsed.winnerTeam = data.proposedWinnerTeam;
+              } else {
+                parsed.scores = [data.scoreTeam0, data.scoreTeam1];
+                parsed.winnerTeam = null;
+              }
+
+              // Lossless recovery when an opposing player disputes PENDING_GAME_OVER back to TRICK_END
+              if (
+                data.gamePhase === 'TRICK_END' &&
+                (!Array.isArray(parsed.currentTrick) || parsed.currentTrick.length === 0) &&
+                Array.isArray(parsed.completedTricks) &&
+                parsed.completedTricks.length >= data.trickNumber
+              ) {
+                const rolledBackTrick = parsed.completedTricks.pop();
+                if (rolledBackTrick && Array.isArray(rolledBackTrick.cards) && rolledBackTrick.cards.length === 4) {
+                  parsed.currentTrick = [...rolledBackTrick.cards];
+                  parsed.lastTrickWinner = rolledBackTrick.winnerSeat;
+                  parsed.lastHandSummary = null;
+                  parsed.statusMessage = 'Final score disputed — re-evaluating final trick...';
+                }
+              }
+
               const prevSeq = gameState ? gameState.seq : -1;
+              const prevPhase = gameState ? gameState.phase : null;
               gameState = parsed;
-              if (prevSeq !== parsed.seq) {
+              if (prevSeq !== parsed.seq || prevPhase !== parsed.phase) {
                 renderGame();
               }
             } catch (e) {
@@ -4110,7 +4430,7 @@
           }
         },
         (err) => {
-          console.error('Room listener error:', err);
+          handleFirestoreError(err, 'get', `rooms/${code}`);
           showToast('Lost connection to room.', 'error');
         }
       );
@@ -4120,6 +4440,16 @@
       document.getElementById('online-entry-controls').classList.add('hidden');
       document.getElementById('online-room-lobby').classList.remove('hidden');
       document.getElementById('lobby-room-code').textContent = data.roomCode;
+
+      const humanCount = (data.memberUids || []).length;
+      const countEl = document.getElementById('lobby-player-count');
+      if (countEl) countEl.textContent = `${humanCount}/4 Humans`;
+      const helpEl = document.getElementById('lobby-seat-help');
+      if (helpEl) {
+        helpEl.textContent = isHost
+          ? 'Tap seat to move • ↻ to pick Bot'
+          : 'Tap any Bot seat to switch teams';
+      }
 
       const hostSettings = document.getElementById('online-host-settings');
       const startBtn = document.getElementById('btn-start-online');
@@ -4146,70 +4476,155 @@
       document.getElementById('lobby-seats-grid').innerHTML = seatLabels.map(sl => {
         const s = data.seats[String(sl.idx)];
         const isMe = s.uid === currentUser?.uid;
+        const isHostSeat = s.uid === data.hostUid;
         const isBot = s.type === 'bot';
         const botBadge = isBot && s.personaId && PERSONA_AVATAR_SVGS[s.personaId]
-          ? renderPersonaAvatar(s.personaId, 'w-5 h-5')
+          ? renderPersonaAvatar(s.personaId, 'w-6 h-6')
+          : '';
+        const hostSwapBotBtn = (isHost && isBot)
+          ? `<button type="button" onclick="event.stopPropagation(); cycleOnlineBotSeat(${sl.idx})" class="px-1.5 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-amber-400/40 text-amber-200 text-[10px] font-bold shrink-0" title="Switch bot (Nicole, Brian, Ann, Hasan)">↻ Bot</button>`
           : '';
         return `
-          <button
+          <div
+            role="${isBot ? 'button' : 'group'}"
+            tabindex="${isBot ? '0' : '-1'}"
             onclick="${isBot ? `claimOnlineSeat(${sl.idx})` : ''}"
+            onkeydown="${isBot ? `if(event.key==='Enter'||event.key===' '){event.preventDefault();claimOnlineSeat(${sl.idx});}` : ''}"
             class="text-left p-2.5 rounded-xl border ${sl.color} ${isMe ? 'ring-2 ring-amber-400' : ''} ${isBot ? 'hover:brightness-125 cursor-pointer' : 'cursor-default'} transition"
           >
             <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
               <span>${sl.title}</span>
               <span class="${sl.idx % 2 === 0 ? 'text-emerald-300' : 'text-rose-300'}">${sl.team}</span>
             </div>
-            <div class="mt-1 flex items-center justify-between gap-1.5">
+            <div class="mt-1.5 flex items-center justify-between gap-1.5">
               <div class="flex items-center gap-1.5 min-w-0">
                 ${botBadge}
-                <span class="text-xs font-bold text-white truncate">${isBot ? `${s.name} (Bot)` : s.name}</span>
+                <span class="text-xs font-bold text-white truncate">${escapeHtml(isBot ? `${s.name} (Bot)` : s.name)}</span>
               </div>
-              ${isMe ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold shrink-0">YOU</span>' : ''}
+              <div class="flex items-center gap-1 shrink-0">
+                ${isHostSeat ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-400/20 border border-emerald-400/40 text-emerald-200 font-bold">HOST</span>' : ''}
+                ${isMe ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold">YOU</span>' : ''}
+                ${hostSwapBotBtn}
+              </div>
             </div>
-          </button>
+          </div>
         `;
       }).join('');
     }
 
     window.claimOnlineSeat = async function (targetSeatIdx) {
-      if (!onlineRoomData || !currentUser || !onlineRoomCode || !firebaseFns) return;
-      const seats = structuredClone(onlineRoomData.seats);
-      if (seats[String(targetSeatIdx)].type !== 'bot') return;
-
-      // Vacate previous seat back to a persona bot
-      const defaultBotPersonas = ['hasan', 'nicole', 'ann', 'brian'];
-      for (let s = 0; s < 4; s++) {
-        if (seats[String(s)].uid === currentUser.uid) {
-          seats[String(s)] = makeBotSeat(defaultBotPersonas[s]);
-        }
-      }
-      seats[String(targetSeatIdx)] = {
-        type: 'human',
-        uid: currentUser.uid,
-        name: getPlayerDisplayName(),
-        personaId: null
-      };
+      if (!onlineRoomData || !currentUser || !onlineRoomCode || !db || !firebaseFns) return;
+      if (onlineRoomData.status !== 'LOBBY') return;
 
       try {
-        await firebaseFns.updateDoc(getRoomDocRef(onlineRoomCode), { seats, updatedAt: Date.now() });
+        const ref = getRoomDocRef(onlineRoomCode);
+        await firebaseFns.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const live = snap.data();
+          if (live.status !== 'LOBBY') return;
+
+          const seats = structuredClone(live.seats);
+          const targetKey = String(targetSeatIdx);
+          if (!seats[targetKey] || seats[targetKey].type !== 'bot') return;
+
+          let oldKey = null;
+          for (let s = 0; s < 4; s++) {
+            if (seats[String(s)]?.uid === currentUser.uid) {
+              oldKey = String(s);
+              break;
+            }
+          }
+          if (oldKey === null || oldKey === targetKey) return;
+
+          // Exact 2-seat swap: displaced bot moves cleanly into caller's vacated seat
+          const displacedBot = seats[targetKey];
+          seats[oldKey] = displacedBot;
+          seats[targetKey] = {
+            type: 'human',
+            uid: currentUser.uid,
+            name: getSafeNonEmptyDisplayName(),
+            personaId: null
+          };
+
+          tx.update(ref, {
+            seats,
+            memberUids: live.memberUids,
+            updatedAt: firebaseFns.serverTimestamp()
+          });
+        });
       } catch (err) {
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
         showToast('Could not switch seat.', 'error');
       }
     };
 
+    window.cycleOnlineBotSeat = async function (seatIdx) {
+      if (!isHost || !onlineRoomData || !onlineRoomCode || !currentUser || !db || !firebaseFns) return;
+      if (onlineRoomData.status !== 'LOBBY') return;
+
+      try {
+        const ref = getRoomDocRef(onlineRoomCode);
+        await firebaseFns.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const live = snap.data();
+          if (live.status !== 'LOBBY' || live.hostUid !== currentUser.uid) return;
+
+          const seats = structuredClone(live.seats);
+          const key = String(seatIdx);
+          const currentSeat = seats[key];
+          if (!currentSeat || currentSeat.type !== 'bot') return;
+
+          const usedByOtherBots = new Set();
+          for (let s = 0; s < 4; s++) {
+            if (s === seatIdx) continue;
+            const other = seats[String(s)];
+            if (other && other.type === 'bot' && other.personaId) {
+              usedByOtherBots.add(other.personaId);
+            }
+          }
+
+          const startIdx = PERSONA_ORDER.indexOf(currentSeat.personaId);
+          let nextPid = null;
+          for (let offset = 1; offset <= PERSONA_ORDER.length; offset++) {
+            const candidate = PERSONA_ORDER[(startIdx + offset) % PERSONA_ORDER.length];
+            if (!usedByOtherBots.has(candidate)) {
+              nextPid = candidate;
+              break;
+            }
+          }
+          if (!nextPid || nextPid === currentSeat.personaId) return;
+
+          seats[key] = makeBotSeat(nextPid);
+          tx.update(ref, {
+            seats,
+            updatedAt: firebaseFns.serverTimestamp()
+          });
+        });
+      } catch (err) {
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
+        showToast('Could not change bot.', 'error');
+      }
+    };
+
     window.updateOnlineSettings = async function () {
-      if (!isHost || !onlineRoomCode || !currentUser || !firebaseFns) return;
+      if (!isHost || !onlineRoomCode || !currentUser || !db || !firebaseFns) return;
       const setUncapMode = document.getElementById('online-set-uncap').value;
       try {
         await firebaseFns.updateDoc(getRoomDocRef(onlineRoomCode), {
           settings: { setUncapMode },
-          updatedAt: Date.now()
+          updatedAt: firebaseFns.serverTimestamp()
         });
-      } catch (_) {}
+      } catch (err) {
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
+      }
     };
 
     window.startOnlineGame = async function () {
-      if (!isHost || !onlineRoomData || !onlineRoomCode || !currentUser || !firebaseFns) return;
+      if (!isHost || !onlineRoomData || !onlineRoomCode || !currentUser || !db || !firebaseFns) return;
+      if (onlineRoomData.status !== 'LOBBY') return;
+
       const seatsArr = [0, 1, 2, 3].map(i => onlineRoomData.seats[String(i)]);
       const settings = onlineRoomData.settings || { setUncapMode: 'negative_total' };
       lastShownChatterSeq = -1;
@@ -4217,34 +4632,120 @@
 
       sfxDeal();
       try {
-        await firebaseFns.updateDoc(getRoomDocRef(onlineRoomCode), {
-          status: 'PLAYING',
-          gameStateJson: JSON.stringify(initial),
-          updatedAt: Date.now()
-        });
+        const patch = buildOnlineRoomStatePatch(initial, onlineRoomData, { status: 'PLAYING' });
+        await firebaseFns.updateDoc(getRoomDocRef(onlineRoomCode), patch);
       } catch (err) {
-        console.error('Start online game error:', err);
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
         showToast('Could not start game.', 'error');
       }
     };
 
+    window.confirmOnlineGameOver = async function () {
+      if (!onlineRoomCode || !onlineRoomData || !currentUser || !db || !firebaseFns) return;
+      if (!canLocalUserAdjudicatePendingGameOver(onlineRoomData)) return;
+
+      try {
+        const ref = getRoomDocRef(onlineRoomCode);
+        await firebaseFns.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const live = snap.data();
+          if (live.status !== 'PLAYING' || live.gamePhase !== 'PENDING_GAME_OVER') return;
+          if (!canLocalUserAdjudicatePendingGameOver(live)) return;
+
+          const confirmed = Array.isArray(live.outcomeConfirmedByUids) ? [...live.outcomeConfirmedByUids] : [];
+          if (!confirmed.includes(currentUser.uid)) confirmed.push(currentUser.uid);
+
+          tx.update(ref, {
+            gamePhase: 'GAME_OVER',
+            scoreTeam0: live.pendingScoreTeam0,
+            scoreTeam1: live.pendingScoreTeam1,
+            pendingScoreTeam0: 0,
+            pendingScoreTeam1: 0,
+            outcomeConfirmedByUids: confirmed,
+            seq: (live.seq || 0) + 1,
+            updatedAt: firebaseFns.serverTimestamp()
+          });
+        });
+        showToast('Final score confirmed!', 'success');
+      } catch (err) {
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
+        showToast('Could not confirm score.', 'error');
+      }
+    };
+
+    window.rejectOnlineGameOver = async function () {
+      if (!onlineRoomCode || !onlineRoomData || !currentUser || !db || !firebaseFns) return;
+      if (!canLocalUserAdjudicatePendingGameOver(onlineRoomData)) return;
+
+      try {
+        const ref = getRoomDocRef(onlineRoomCode);
+        await firebaseFns.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const live = snap.data();
+          if (live.status !== 'PLAYING' || live.gamePhase !== 'PENDING_GAME_OVER') return;
+          if (!canLocalUserAdjudicatePendingGameOver(live)) return;
+
+          tx.update(ref, {
+            gamePhase: 'TRICK_END',
+            trickCardsPlayed: 4,
+            pendingScoreTeam0: 0,
+            pendingScoreTeam1: 0,
+            proposedWinnerTeam: -1,
+            outcomeConfirmedByUids: [],
+            seq: (live.seq || 0) + 1,
+            updatedAt: firebaseFns.serverTimestamp()
+          });
+        });
+        showToast('Final score disputed — rolling back final trick.', 'info');
+      } catch (err) {
+        handleFirestoreError(err, 'update', `rooms/${onlineRoomCode}`);
+        showToast('Could not dispute score.', 'error');
+      }
+    };
+
     window.leaveOnlineRoom = async function () {
+      const codeToLeave = onlineRoomCode;
+      const roomSnapshot = onlineRoomData;
+      const wasHost = Boolean(currentUser && roomSnapshot && roomSnapshot.hostUid === currentUser.uid);
+
       if (roomUnsubscribe) {
         roomUnsubscribe();
         roomUnsubscribe = null;
       }
-      if (onlineRoomCode && onlineRoomData && onlineRoomData.status === 'LOBBY' && currentUser && firebaseReady && firebaseFns) {
+      saveActiveRoomCode(null);
+
+      if (codeToLeave && roomSnapshot && roomSnapshot.status === 'LOBBY' && currentUser && firebaseReady && db && firebaseFns) {
         try {
-          const seats = structuredClone(onlineRoomData.seats);
-          const defaultBotPersonas = ['hasan', 'nicole', 'ann', 'brian'];
-          for (let s = 0; s < 4; s++) {
-            if (seats[String(s)].uid === currentUser.uid) {
-              seats[String(s)] = makeBotSeat(defaultBotPersonas[s]);
-            }
+          const ref = getRoomDocRef(codeToLeave);
+          if (wasHost) {
+            await firebaseFns.deleteDoc(ref);
+          } else {
+            await firebaseFns.runTransaction(db, async (tx) => {
+              const snap = await tx.get(ref);
+              if (!snap.exists()) return;
+              const live = snap.data();
+              if (live.status !== 'LOBBY' || live.hostUid === currentUser.uid) return;
+              const seats = structuredClone(live.seats);
+              const memberUids = (live.memberUids || []).filter(u => u !== currentUser.uid);
+              for (let s = 0; s < 4; s++) {
+                if (seats[String(s)]?.uid === currentUser.uid) {
+                  seats[String(s)] = makeBotSeat(getUnusedBotPersona(seats));
+                }
+              }
+              tx.update(ref, {
+                seats,
+                memberUids,
+                updatedAt: firebaseFns.serverTimestamp()
+              });
+            });
           }
-          await firebaseFns.updateDoc(getRoomDocRef(onlineRoomCode), { seats, updatedAt: Date.now() });
-        } catch (_) {}
+        } catch (err) {
+          handleFirestoreError(err, wasHost ? 'delete' : 'update', `rooms/${codeToLeave}`);
+        }
       }
+
       onlineRoomCode = null;
       onlineRoomData = null;
       appMode = 'solo';

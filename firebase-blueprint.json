@@ -156,11 +156,137 @@
           "description": "Head-to-head win/loss counts against each bot (nicole, brian, ann, hasan)"
         },
         "updatedAt": {
-          "type": "number",
-          "description": "Epoch timestamp in milliseconds when stats were last updated"
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when stats were last updated"
         }
       },
       "required": ["uid", "displayName", "wins", "losses", "gamesPlayed", "winRate", "bestMargin", "vsBots", "updatedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "Real-Time Multiplayer Room",
+      "description": "4-letter code multiplayer room with live lobby seats (humans + bot fill), top-level bidding/turn invariants, two-party game-over confirmation, and server timestamps synced via Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "4-letter uppercase room code matching document ID (immutable)",
+          "maxLength": 4
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Room creator's Firebase Auth UID (immutable)",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Room lifecycle state: LOBBY or PLAYING",
+          "maxLength": 16
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Unique Firebase Auth UIDs of human players currently seated in the room (1..4)"
+        },
+        "seats": {
+          "type": "object",
+          "description": "Map of seats '0'..'3', each either a human player or a unique bot persona (nicole, brian, ann, hasan)"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Match rules settings ({ setUncapMode: 'negative_total' | 'any_set' })"
+        },
+        "gamePhase": {
+          "type": "string",
+          "description": "Current phase (LOBBY, BIDDING, NAMING_TRUMP, PLAYING, TRICK_END, HAND_END, PENDING_GAME_OVER, GAME_OVER)",
+          "maxLength": 24
+        },
+        "dealer": {
+          "type": "number",
+          "description": "Current dealer seat index (0..3); starts at 3 and rotates clockwise on each new hand"
+        },
+        "handNumber": {
+          "type": "number",
+          "description": "Current hand number (0 in LOBBY, 1..200 in PLAYING)"
+        },
+        "trumpSuit": {
+          "type": "string",
+          "description": "Named trump suit ('', 'S', 'H', 'C', or 'D')",
+          "maxLength": 1
+        },
+        "scoreTeam0": {
+          "type": "number",
+          "description": "Committed Team 0 (South/North) score (-200..200)"
+        },
+        "scoreTeam1": {
+          "type": "number",
+          "description": "Committed Team 1 (West/East) score (-200..200)"
+        },
+        "pendingScoreTeam0": {
+          "type": "number",
+          "description": "Proposed end-of-match Team 0 score during PENDING_GAME_OVER (0 otherwise)"
+        },
+        "pendingScoreTeam1": {
+          "type": "number",
+          "description": "Proposed end-of-match Team 1 score during PENDING_GAME_OVER (0 otherwise)"
+        },
+        "highBid": {
+          "type": "number",
+          "description": "Current highest bid for the hand (0 before any bid, 2..4 once bid)"
+        },
+        "highBidder": {
+          "type": "number",
+          "description": "Seat index (0..3) of current high bidder, or -1 before any bid"
+        },
+        "activeTurnSeat": {
+          "type": "number",
+          "description": "Seat index (0..3) whose turn it is, or -1 during LOBBY/TRICK_END/HAND_END/PENDING_GAME_OVER/GAME_OVER"
+        },
+        "activeTurnUid": {
+          "type": "string",
+          "description": "UID of the active human player, or empty string for bot turns and host-managed transitions",
+          "maxLength": 128
+        },
+        "seq": {
+          "type": "number",
+          "description": "Monotonically increasing state sequence number (0 in LOBBY, +1 per gameplay update)"
+        },
+        "bidsSubmitted": {
+          "type": "number",
+          "description": "Number of bids submitted in current hand (0..4)"
+        },
+        "trickNumber": {
+          "type": "number",
+          "description": "Current trick number in hand (0 in LOBBY, 1..7 in PLAYING)"
+        },
+        "trickCardsPlayed": {
+          "type": "number",
+          "description": "Cards played in the active trick (0..4)"
+        },
+        "proposedWinnerTeam": {
+          "type": "number",
+          "description": "Proposed winning team (0 or 1) during PENDING_GAME_OVER/GAME_OVER, or -1 otherwise"
+        },
+        "outcomeConfirmedByUids": {
+          "type": "array",
+          "description": "UIDs that have confirmed the final match outcome ([] before end, [hostUid] in PENDING_GAME_OVER, includes opposing/non-host confirmation in multi-human GAME_OVER)"
+        },
+        "gameStateJson": {
+          "type": "string",
+          "description": "Serialized gameState JSON during PLAYING, or empty string in LOBBY",
+          "maxLength": 65536
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when room was created (immutable)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when room was last updated"
+        }
+      },
+      "required": ["roomCode", "hostUid", "status", "memberUids", "seats", "settings", "gamePhase", "dealer", "handNumber", "trumpSuit", "scoreTeam0", "scoreTeam1", "pendingScoreTeam0", "pendingScoreTeam1", "highBid", "highBidder", "activeTurnSeat", "activeTurnUid", "seq", "bidsSubmitted", "trickNumber", "trickCardsPlayed", "proposedWinnerTeam", "outcomeConfirmedByUids", "gameStateJson", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -179,6 +305,10 @@
     "/leaderboard/{userId}": {
       "schema": "LeaderboardEntry",
       "description": "Public leaderboard and per-bot win/loss stats (signed-in read; owner write only)"
+    },
+    "/rooms/{roomCode}": {
+      "schema": "MultiplayerRoom",
+      "description": "Real-time multiplayer room with join-by-code, live lobby seat/bot management, and strict turn-based state updates"
     }
   }
 }

@@ -55,26 +55,73 @@ rules_version = '2';
 //   - losses: int (required, 0..100000)
 //   - gamesPlayed: int (required, 0..200000, == wins + losses; <= 1 on create)
 //   - winRate: number (required, 0..100, consistent with wins / gamesPlayed)
-//   - bestMargin: int (required, -200..200; == 0 if created with 0 gamesPlayed;
-//       non-decreasing once gamesPlayed > 0)
+//   - bestMargin: int (required, -200..200; == 0 if 0 gamesPlayed; >= 1 if
+//       wins > 0; <= -1 if wins == 0 && losses > 0; non-decreasing once
+//       gamesPlayed > 0; unchanged on losses when wins > 0)
 //   - vsBots: map (required, exact keys: nicole, brian, ann, hasan;
 //       each value is a map with exact keys wins, losses, both int 0..100000;
 //       each bot wins <= total wins, losses <= total losses;
 //       sum of bot wins == 2 * wins; sum of bot losses == 2 * losses)
-//   - updatedAt: int (required, epoch ms 0..8640000000000000,
-//       monotonic non-decreasing on update)
+//   - updatedAt: timestamp (required, == request.time on create & match-increment
+//       update; unchanged on displayName-only sync; >= 90s server cooldown
+//       between match-increment updates)
+//
+// Collection: rooms
+// Document ID: {roomCode} (4 uppercase letters matching ^[A-Z]{4}$)
+// Fields (27 exact keys):
+//   - roomCode: string (required, immutable, == roomCode, matches ^[A-Z]{4}$)
+//   - hostUid: string (required, immutable, 1..128 chars, in memberUids)
+//   - status: string (required, LOBBY or PLAYING)
+//   - memberUids: list (required, 1..4 unique human UIDs, contains hostUid,
+//       exact 1-to-1 match with human seats)
+//   - seats: map (required, exact keys '0', '1', '2', '3'; each seat has exact
+//       keys type, uid, name, personaId; human seats have unique UIDs in
+//       memberUids and personaId == null; bot seats have uid == null, unique
+//       valid bot personaIds, and canonical bot name matching personaId)
+//   - settings: map (required, exact key setUncapMode in ['negative_total', 'any_set'])
+//   - gamePhase: string (required, one of LOBBY, BIDDING, NAMING_TRUMP, PLAYING,
+//       TRICK_END, HAND_END, PENDING_GAME_OVER, GAME_OVER)
+//   - activeTurnSeat: int (required, -1..3; -1 in LOBBY/TRICK_END/HAND_END/PENDING_GAME_OVER/GAME_OVER)
+//   - activeTurnUid: string (required, 0..128 chars; matches active human seat UID,
+//       or '' for bots and host-managed/adjudication transitions)
+//   - seq: int (required, 0..100000; 0 in LOBBY, 1 on start, +1 per gameplay/adjudication update)
+//   - handNumber: int (required, 0..200; 0 in LOBBY, 1 on start/rematch, +1 on HAND_END -> BIDDING)
+//   - dealer: int (required, 0..3; 3 in LOBBY/start/rematch, +1 mod 4 per new hand)
+//   - highBid: int (required, 0, 2, 3, or 4; 0 when no bid yet)
+//   - highBidder: int (required, -1..3; -1 iff highBid == 0, else 0..3)
+//   - trumpSuit: string (required, '', 'S', 'H', 'C', or 'D'; '' in LOBBY/BIDDING/NAMING_TRUMP,
+//       one of S/H/C/D in PLAYING/TRICK_END/HAND_END/PENDING_GAME_OVER/GAME_OVER)
+//   - scoreTeam0: int (required, -200..200; 0 in LOBBY/start/rematch; exact Pitch scoring at TRICK_END 7;
+//       <= 20 in HAND_END; held unmodified during PENDING_GAME_OVER until confirmed)
+//   - scoreTeam1: int (required, -200..200; 0 in LOBBY/start/rematch; exact Pitch scoring at TRICK_END 7;
+//       <= 20 in HAND_END; held unmodified during PENDING_GAME_OVER until confirmed)
+//   - pendingScoreTeam0: int (required, -200..200; 0 except in PENDING_GAME_OVER, committed on confirm)
+//   - pendingScoreTeam1: int (required, -200..200; 0 except in PENDING_GAME_OVER, committed on confirm)
+//   - bidsSubmitted: int (required, 0..4; tracks bidding progress per hand)
+//   - trickNumber: int (required, 0..7; 0 in LOBBY, 1..7 in PLAYING)
+//   - trickCardsPlayed: int (required, 0..4; tracks cards played per trick)
+//   - proposedWinnerTeam: int (required, -1, 0, or 1; -1 except in PENDING_GAME_OVER/GAME_OVER,
+//       consistent with winning score >= 21 and higher score)
+//   - outcomeConfirmedByUids: list (required, 0..4 unique UIDs in memberUids;
+//       [] except in PENDING_GAME_OVER/GAME_OVER; opposing-team non-host confirms or rejects to TRICK_END)
+//   - gameStateJson: string (required, 0..65536 chars; '' in LOBBY, 2..65536 in PLAYING)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, >= createdAt, == request.time on create & update)
 //
 // ===============================================================
 // Access Matrix
 // ===============================================================
 //
 // Collection            | get              | list             | create                          | update                                      | delete
-// ----------------------+------------------+------------------+---------------------------------+---------------------------------------------+-----------------
+// ----------------------+------------------+------------------+---------------------------------+---------------------------------------------+-------------------------------
 // /users/{userId}       | owner only       | denied           | owner + valid schema            | owner + valid + immutable + monotonic time  | owner only
 // /savedGames/{userId}  | owner only       | denied           | owner + valid schema            | owner + valid + immutable + monotonic time  | owner only
 // /matchHistory/{id}    | doc owner only   | doc owner query  | auth + uid == auth.uid + valid  | denied (immutable)                          | doc owner only
-// /leaderboard/{userId} | authenticated    | authenticated    | owner + valid + initial (<=1)   | owner + valid + immutable + monotonic time  | denied
-//                       |                  |                  |                                 | + (displayName sync OR +1 match increment)  |
+// /leaderboard/{userId} | authenticated    | authenticated    | owner + valid + initial (<=1)   | owner + valid + immutable + (displayName    | denied
+//                       |                  |                  | + server timestamp              | only OR +1 match w/ server time & 90s wait) |
+// /rooms/{roomCode}     | auth + (missing  | denied           | auth + hostUid == auth.uid      | auth + valid + immutable + server timestamp | host only (LOBBY or GAME_OVER)
+//                       | or LOBBY or      |                  | + LOBBY + [auth.uid] + valid    | + 1 of 7 strict lobby/turn/confirm/reject   |
+//                       | member)          |                  | + server timestamps             |                                             |
 // All other paths       | denied           | denied           | denied                          | denied                                      | denied
 //
 // ===============================================================
@@ -196,11 +243,12 @@ service cloud.firestore {
     }
 
     function isLeaderboardDisplayNameSync() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']);
     }
 
     function isValidLeaderboardMatchIncrement() {
-      return request.resource.data.gamesPlayed == resource.data.gamesPlayed + 1 &&
+      return request.resource.data.updatedAt == request.time &&
+        request.resource.data.gamesPlayed == resource.data.gamesPlayed + 1 &&
         (
           (
             request.resource.data.wins == resource.data.wins + 1 &&
@@ -218,7 +266,13 @@ service cloud.firestore {
         (
           resource.data.gamesPlayed == 0 ||
           request.resource.data.bestMargin >= resource.data.bestMargin
-        );
+        ) &&
+        (
+          request.resource.data.wins == resource.data.wins + 1 ||
+          resource.data.wins == 0 ||
+          request.resource.data.bestMargin == resource.data.bestMargin
+        ) &&
+        request.time >= resource.data.updatedAt + duration.value(90, 's');
     }
 
     // ===============================================================
@@ -361,8 +415,711 @@ service cloud.firestore {
           )
         ) &&
         data.bestMargin is int && data.bestMargin >= -200 && data.bestMargin <= 200 &&
+        (
+          (data.gamesPlayed == 0 && data.bestMargin == 0) ||
+          (data.wins > 0 && data.bestMargin >= 1) ||
+          (data.wins == 0 && data.losses > 0 && data.bestMargin <= -1)
+        ) &&
         isValidVsBots(data.vsBots, data.wins, data.losses) &&
-        isValidEpochMs(data.updatedAt);
+        data.updatedAt is timestamp;
+    }
+
+    function humanUidSet(seats) {
+      return [seats['0'].uid, seats['1'].uid, seats['2'].uid, seats['3'].uid].toSet().difference([null].toSet());
+    }
+
+    function botIdSet(seats) {
+      return [seats['0'].personaId, seats['1'].personaId, seats['2'].personaId, seats['3'].personaId].toSet().difference([null].toSet());
+    }
+
+    function isValidRoomSeat(seat, seatKeys, botNames) {
+      return seat is map &&
+        seat.keys().toSet() == seatKeys &&
+        (
+          (
+            seat.type == 'human' &&
+            seat.uid is string &&
+            seat.uid.size() >= 1 &&
+            seat.uid.size() <= 128 &&
+            seat.personaId == null &&
+            seat.name is string &&
+            seat.name.trim().size() >= 1 &&
+            seat.name.size() <= 24
+          ) ||
+          (
+            seat.type == 'bot' &&
+            seat.uid == null &&
+            seat.personaId is string &&
+            seat.personaId in botNames &&
+            botNames[seat.personaId] == seat.name
+          )
+        );
+    }
+
+    function areRoomSeatsUniqueAndMatched(seats, memberSet) {
+      let humanUids = humanUidSet(seats);
+      return humanUids == memberSet &&
+        humanUids.size() + botIdSet(seats).size() == 4;
+    }
+
+    function areValidRoomSeatEntries(seats, memberSet) {
+      let s0 = seats['0'];
+      let s1 = seats['1'];
+      let s2 = seats['2'];
+      let s3 = seats['3'];
+      let seatKeys = ['type', 'uid', 'name', 'personaId'].toSet();
+      let botNames = {'nicole': 'Nicole', 'brian': 'Brian', 'ann': 'Ann', 'hasan': 'Hasan'};
+      return isValidRoomSeat(s0, seatKeys, botNames) &&
+        isValidRoomSeat(s1, seatKeys, botNames) &&
+        isValidRoomSeat(s2, seatKeys, botNames) &&
+        isValidRoomSeat(s3, seatKeys, botNames) &&
+        areRoomSeatsUniqueAndMatched(seats, memberSet);
+    }
+
+    function isValidRoomSeats(seats, memberUids) {
+      let memberSet = memberUids.toSet();
+      return memberUids.size() == memberSet.size() &&
+        seats is map &&
+        seats.keys().toSet() == ['0', '1', '2', '3'].toSet() &&
+        areValidRoomSeatEntries(seats, memberSet);
+    }
+
+    function isValidRoomSettings(settings) {
+      return settings is map &&
+        settings.keys().toSet() == ['setUncapMode'].toSet() &&
+        settings.setUncapMode is string &&
+        settings.setUncapMode in ['negative_total', 'any_set'];
+    }
+
+    function isValidSeatTurnBinding(seat, activeTurnUid) {
+      return (seat.type == 'human' && activeTurnUid == seat.uid) ||
+        (seat.type == 'bot' && activeTurnUid == '');
+    }
+
+    function isValidTeamHandScores(prevBid, nextBid, prevOpp, nextOpp, highBid, setUncapMode) {
+      let bidDelta = nextBid - prevBid;
+      let oppDelta = nextOpp - prevOpp;
+      return (
+          bidDelta >= highBid &&
+          bidDelta <= 4 &&
+          oppDelta >= 0 &&
+          oppDelta <= 4 &&
+          bidDelta + oppDelta <= 4 &&
+          (nextOpp <= 20 || oppDelta == 0)
+        ) ||
+        (
+          bidDelta == -highBid &&
+          oppDelta >= 0 &&
+          oppDelta <= 4 &&
+          (nextOpp <= 20 || oppDelta == 0 || setUncapMode == 'any_set' || nextBid < 0)
+        );
+    }
+
+    function isValidHandScoreDelta(prev, nextScore0, nextScore1) {
+      return (
+          (prev.highBidder == 0 || prev.highBidder == 2) &&
+          isValidTeamHandScores(prev.scoreTeam0, nextScore0, prev.scoreTeam1, nextScore1, prev.highBid, prev.settings.setUncapMode)
+        ) ||
+        (
+          (prev.highBidder == 1 || prev.highBidder == 3) &&
+          isValidTeamHandScores(prev.scoreTeam1, nextScore1, prev.scoreTeam0, nextScore0, prev.highBid, prev.settings.setUncapMode)
+        );
+    }
+
+    function isValidWinningScores(winnerTeam, score0, score1) {
+      return (winnerTeam == 0 && score0 >= 21 && score0 > score1) ||
+        (winnerTeam == 1 && score1 >= 21 && score1 > score0);
+    }
+
+    function hasClearedPendingOutcome(d) {
+      return d.pendingScoreTeam0 is int &&
+        d.pendingScoreTeam0 == 0 &&
+        d.pendingScoreTeam1 is int &&
+        d.pendingScoreTeam1 == 0 &&
+        d.proposedWinnerTeam is int &&
+        d.proposedWinnerTeam == -1 &&
+        d.outcomeConfirmedByUids == [];
+    }
+
+    function isValidLobbyRoomFields(d) {
+      return d.status == 'LOBBY' &&
+        d.gamePhase == 'LOBBY' &&
+        d.seq is int && d.seq == 0 &&
+        d.handNumber is int && d.handNumber == 0 &&
+        d.dealer is int && d.dealer == 3 &&
+        d.highBid is int && d.highBid == 0 &&
+        d.highBidder is int && d.highBidder == -1 &&
+        d.trumpSuit == '' &&
+        d.scoreTeam0 is int && d.scoreTeam0 == 0 &&
+        d.scoreTeam1 is int && d.scoreTeam1 == 0 &&
+        d.bidsSubmitted is int && d.bidsSubmitted == 0 &&
+        d.trickNumber is int && d.trickNumber == 0 &&
+        d.trickCardsPlayed is int && d.trickCardsPlayed == 0 &&
+        d.gameStateJson == '' &&
+        d.activeTurnSeat is int && d.activeTurnSeat == -1 &&
+        d.activeTurnUid == '' &&
+        hasClearedPendingOutcome(d);
+    }
+
+    function isValidPlayingPhaseBinding(d) {
+      let gp = d.gamePhase;
+      return (
+          gp in ['BIDDING', 'NAMING_TRUMP', 'PLAYING'] &&
+          (
+            (gp == 'PLAYING' && d.trumpSuit in ['S', 'H', 'C', 'D']) ||
+            (gp != 'PLAYING' && d.trumpSuit == '')
+          ) &&
+          hasClearedPendingOutcome(d) &&
+          d.activeTurnSeat is int &&
+          d.activeTurnSeat >= 0 &&
+          d.activeTurnSeat <= 3 &&
+          isValidSeatTurnBinding(d.seats[string(d.activeTurnSeat)], d.activeTurnUid)
+        ) ||
+        (
+          gp == 'TRICK_END' &&
+          d.trumpSuit in ['S', 'H', 'C', 'D'] &&
+          hasClearedPendingOutcome(d) &&
+          d.activeTurnSeat is int && d.activeTurnSeat == -1 &&
+          d.activeTurnUid == ''
+        ) ||
+        (
+          gp == 'HAND_END' &&
+          d.trumpSuit in ['S', 'H', 'C', 'D'] &&
+          d.scoreTeam0 <= 20 &&
+          d.scoreTeam1 <= 20 &&
+          hasClearedPendingOutcome(d) &&
+          d.activeTurnSeat is int && d.activeTurnSeat == -1 &&
+          d.activeTurnUid == ''
+        ) ||
+        (
+          gp == 'PENDING_GAME_OVER' &&
+          d.trumpSuit in ['S', 'H', 'C', 'D'] &&
+          d.activeTurnSeat is int && d.activeTurnSeat == -1 &&
+          d.activeTurnUid == '' &&
+          d.pendingScoreTeam0 is int && d.pendingScoreTeam0 >= -200 && d.pendingScoreTeam0 <= 200 &&
+          d.pendingScoreTeam1 is int && d.pendingScoreTeam1 >= -200 && d.pendingScoreTeam1 <= 200 &&
+          d.proposedWinnerTeam is int && d.proposedWinnerTeam in [0, 1] &&
+          isValidWinningScores(d.proposedWinnerTeam, d.pendingScoreTeam0, d.pendingScoreTeam1) &&
+          d.memberUids.size() > 1 &&
+          d.outcomeConfirmedByUids == [d.hostUid]
+        ) ||
+        (
+          gp == 'GAME_OVER' &&
+          d.trumpSuit in ['S', 'H', 'C', 'D'] &&
+          d.pendingScoreTeam0 is int && d.pendingScoreTeam0 == 0 &&
+          d.pendingScoreTeam1 is int && d.pendingScoreTeam1 == 0 &&
+          d.activeTurnSeat is int && d.activeTurnSeat == -1 &&
+          d.activeTurnUid == '' &&
+          d.proposedWinnerTeam is int && d.proposedWinnerTeam in [0, 1] &&
+          isValidWinningScores(d.proposedWinnerTeam, d.scoreTeam0, d.scoreTeam1) &&
+          d.outcomeConfirmedByUids is list &&
+          d.outcomeConfirmedByUids.size() <= 4 &&
+          d.outcomeConfirmedByUids.size() == d.outcomeConfirmedByUids.toSet().size() &&
+          d.memberUids.hasAll(d.outcomeConfirmedByUids) &&
+          d.hostUid in d.outcomeConfirmedByUids &&
+          (
+            (d.memberUids.size() == 1 && d.outcomeConfirmedByUids == [d.hostUid]) ||
+            (d.memberUids.size() > 1 && d.outcomeConfirmedByUids.size() >= 2)
+          )
+        );
+    }
+
+    function isValidPlayingRoomFields(d) {
+      return d.status == 'PLAYING' &&
+        d.seq is int && d.seq >= 1 && d.seq <= 100000 &&
+        d.handNumber is int && d.handNumber >= 1 && d.handNumber <= 200 &&
+        d.dealer is int && d.dealer >= 0 && d.dealer <= 3 &&
+        d.highBid is int && d.highBid in [0, 2, 3, 4] &&
+        d.highBidder is int &&
+        (
+          (d.highBid == 0 && d.highBidder == -1) ||
+          (d.highBid >= 2 && d.highBidder >= 0 && d.highBidder <= 3)
+        ) &&
+        d.scoreTeam0 is int && d.scoreTeam0 >= -200 && d.scoreTeam0 <= 200 &&
+        d.scoreTeam1 is int && d.scoreTeam1 >= -200 && d.scoreTeam1 <= 200 &&
+        d.bidsSubmitted is int && d.bidsSubmitted >= 0 && d.bidsSubmitted <= 4 &&
+        d.trickNumber is int && d.trickNumber >= 1 && d.trickNumber <= 7 &&
+        d.trickCardsPlayed is int && d.trickCardsPlayed >= 0 && d.trickCardsPlayed <= 4 &&
+        d.gameStateJson is string && d.gameStateJson.size() >= 2 && d.gameStateJson.size() <= 65536 &&
+        isValidPlayingPhaseBinding(d);
+    }
+
+    function isValidRoom(data, roomCode) {
+      let d = data;
+      return d.keys().toSet() == [
+          'roomCode',
+          'hostUid',
+          'status',
+          'memberUids',
+          'seats',
+          'settings',
+          'gamePhase',
+          'activeTurnSeat',
+          'activeTurnUid',
+          'seq',
+          'handNumber',
+          'dealer',
+          'highBid',
+          'highBidder',
+          'trumpSuit',
+          'scoreTeam0',
+          'scoreTeam1',
+          'pendingScoreTeam0',
+          'pendingScoreTeam1',
+          'bidsSubmitted',
+          'trickNumber',
+          'trickCardsPlayed',
+          'proposedWinnerTeam',
+          'outcomeConfirmedByUids',
+          'gameStateJson',
+          'createdAt',
+          'updatedAt'
+        ].toSet() &&
+        d.roomCode is string &&
+        d.roomCode == roomCode &&
+        d.roomCode.matches('^[A-Z]{4}$') &&
+        d.hostUid is string &&
+        d.hostUid.size() >= 1 &&
+        d.hostUid.size() <= 128 &&
+        d.memberUids is list &&
+        d.memberUids.size() >= 1 &&
+        d.memberUids.size() <= 4 &&
+        d.hostUid in d.memberUids &&
+        isValidRoomSeats(d.seats, d.memberUids) &&
+        isValidRoomSettings(d.settings) &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp &&
+        d.updatedAt >= d.createdAt &&
+        (
+          isValidLobbyRoomFields(d) ||
+          isValidPlayingRoomFields(d)
+        );
+    }
+
+    function isOtherHumanSeatPreserved(prevSeat, nextSeat, callerUid) {
+      return prevSeat.type != 'human' ||
+        prevSeat.uid == callerUid ||
+        nextSeat == prevSeat;
+    }
+
+    function otherHumansPreserved(prevSeats, nextSeats, callerUid) {
+      return isOtherHumanSeatPreserved(prevSeats['0'], nextSeats['0'], callerUid) &&
+        isOtherHumanSeatPreserved(prevSeats['1'], nextSeats['1'], callerUid) &&
+        isOtherHumanSeatPreserved(prevSeats['2'], nextSeats['2'], callerUid) &&
+        isOtherHumanSeatPreserved(prevSeats['3'], nextSeats['3'], callerUid);
+    }
+
+    function isRemainingBotSeatPreserved(prevSeat, nextSeat) {
+      return prevSeat.type != 'bot' ||
+        nextSeat.type != 'bot' ||
+        nextSeat == prevSeat;
+    }
+
+    function remainingBotsPreserved(prevSeats, nextSeats) {
+      return isRemainingBotSeatPreserved(prevSeats['0'], nextSeats['0']) &&
+        isRemainingBotSeatPreserved(prevSeats['1'], nextSeats['1']) &&
+        isRemainingBotSeatPreserved(prevSeats['2'], nextSeats['2']) &&
+        isRemainingBotSeatPreserved(prevSeats['3'], nextSeats['3']);
+    }
+
+    function isHostConfigSeatPreserved(prevSeat, nextSeat) {
+      return nextSeat.type == prevSeat.type &&
+        (prevSeat.type != 'human' || nextSeat == prevSeat);
+    }
+
+    function allHumanSeatsAndTypesPreserved(prevSeats, nextSeats) {
+      return isHostConfigSeatPreserved(prevSeats['0'], nextSeats['0']) &&
+        isHostConfigSeatPreserved(prevSeats['1'], nextSeats['1']) &&
+        isHostConfigSeatPreserved(prevSeats['2'], nextSeats['2']) &&
+        isHostConfigSeatPreserved(prevSeats['3'], nextSeats['3']);
+    }
+
+    function isRoomJoinLobbyValid(prev, next, uid) {
+      return next.memberUids.size() == prev.memberUids.size() + 1 &&
+        next.memberUids.toSet() == prev.memberUids.toSet().union([uid].toSet()) &&
+        otherHumansPreserved(prev.seats, next.seats, uid) &&
+        remainingBotsPreserved(prev.seats, next.seats);
+    }
+
+    function isRoomMemberLobbyMoveOrLeaveValid(prev, next, uid) {
+      let prevMembers = prev.memberUids.toSet();
+      let nextMembers = next.memberUids.toSet();
+      return otherHumansPreserved(prev.seats, next.seats, uid) &&
+        remainingBotsPreserved(prev.seats, next.seats) &&
+        (
+          (
+            nextMembers == prevMembers &&
+            botIdSet(next.seats) == botIdSet(prev.seats)
+          ) ||
+          (
+            uid != prev.hostUid &&
+            next.memberUids.size() == prev.memberUids.size() - 1 &&
+            nextMembers == prevMembers.difference([uid].toSet())
+          )
+        );
+    }
+
+    function isValidLobbyMutableFields(next, affected) {
+      return (
+          (!('seats' in affected) && !('memberUids' in affected)) ||
+          (
+            'seats' in next &&
+            'memberUids' in next &&
+            next.memberUids is list &&
+            next.memberUids.size() >= 1 &&
+            next.memberUids.size() <= 4 &&
+            next.hostUid in next.memberUids &&
+            isValidRoomSeats(next.seats, next.memberUids)
+          )
+        ) &&
+        (
+          !('settings' in affected) ||
+          ('settings' in next && isValidRoomSettings(next.settings))
+        );
+    }
+
+    function isValidLobbyUpdate(prev, next, uid, affected) {
+      return (
+          (
+            uid == prev.hostUid &&
+            affected.hasOnly(['seats', 'settings', 'updatedAt']) &&
+            (!('seats' in affected) || allHumanSeatsAndTypesPreserved(prev.seats, next.seats))
+          ) ||
+          (
+            !(uid in prev.memberUids) &&
+            affected.hasOnly(['seats', 'memberUids', 'updatedAt']) &&
+            isRoomJoinLobbyValid(prev, next, uid)
+          ) ||
+          (
+            uid in prev.memberUids &&
+            affected.hasOnly(['seats', 'memberUids', 'updatedAt']) &&
+            isRoomMemberLobbyMoveOrLeaveValid(prev, next, uid)
+          )
+        ) &&
+        isValidLobbyMutableFields(next, affected);
+    }
+
+    function isRoomHostStartGameValid(next) {
+      return next.seq == 1 &&
+        next.gamePhase == 'BIDDING' &&
+        next.handNumber == 1 &&
+        next.dealer == 3 &&
+        next.activeTurnSeat == 0 &&
+        next.highBid == 0 &&
+        next.scoreTeam0 == 0 &&
+        next.scoreTeam1 == 0 &&
+        next.bidsSubmitted == 0 &&
+        next.trickNumber == 1 &&
+        next.trickCardsPlayed == 0;
+    }
+
+    function isValidBidStep(prev, next) {
+      return (
+          next.highBid == prev.highBid &&
+          next.highBidder == prev.highBidder &&
+          !(prev.bidsSubmitted == 3 && prev.highBid == 0)
+        ) ||
+        (
+          next.highBid >= 2 &&
+          next.highBid <= 4 &&
+          next.highBid > prev.highBid &&
+          next.highBidder == prev.activeTurnSeat
+        ) ||
+        (
+          prev.bidsSubmitted == 3 &&
+          prev.activeTurnSeat == prev.dealer &&
+          prev.highBid == 4 &&
+          next.highBid == 4 &&
+          next.highBidder == prev.dealer
+        );
+    }
+
+    function isSameHandContext(prev, next) {
+      return next.handNumber == prev.handNumber && next.dealer == prev.dealer;
+    }
+
+    function isSamePlayContext(prev, next) {
+      return next.handNumber == prev.handNumber &&
+        next.dealer == prev.dealer &&
+        next.highBid == prev.highBid &&
+        next.highBidder == prev.highBidder &&
+        next.trumpSuit == prev.trumpSuit;
+    }
+
+    function isSameScores(prev, next) {
+      return next.scoreTeam0 == prev.scoreTeam0 && next.scoreTeam1 == prev.scoreTeam1;
+    }
+
+    function isFreshBiddingState(next) {
+      return next.highBid == 0 &&
+        next.bidsSubmitted == 0 &&
+        next.trickNumber == 1 &&
+        next.trickCardsPlayed == 0;
+    }
+
+    function isValidRoomPhaseTransition(prev, next) {
+      let pp = prev.gamePhase;
+      let np = next.gamePhase;
+      return (
+          pp == 'PLAYING' && np == 'PLAYING' &&
+          prev.trickCardsPlayed < 3 &&
+          next.trickCardsPlayed == prev.trickCardsPlayed + 1 &&
+          next.activeTurnSeat == (prev.activeTurnSeat + 1) % 4 &&
+          next.trickNumber == prev.trickNumber &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'PLAYING' && np == 'TRICK_END' &&
+          prev.trickCardsPlayed == 3 &&
+          next.trickCardsPlayed == 4 &&
+          next.trickNumber == prev.trickNumber &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'TRICK_END' && np == 'PLAYING' &&
+          prev.trickNumber < 7 &&
+          next.trickNumber == prev.trickNumber + 1 &&
+          next.trickCardsPlayed == 0 &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'BIDDING' && np == 'BIDDING' &&
+          prev.bidsSubmitted < 3 &&
+          next.bidsSubmitted == prev.bidsSubmitted + 1 &&
+          next.activeTurnSeat == (prev.activeTurnSeat + 1) % 4 &&
+          next.trickNumber == 1 &&
+          next.trickCardsPlayed == 0 &&
+          isSameHandContext(prev, next) &&
+          isValidBidStep(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'BIDDING' && np == 'NAMING_TRUMP' &&
+          prev.bidsSubmitted == 3 &&
+          next.bidsSubmitted == 4 &&
+          next.highBid >= 2 &&
+          next.activeTurnSeat == next.highBidder &&
+          next.trickNumber == 1 &&
+          next.trickCardsPlayed == 0 &&
+          isSameHandContext(prev, next) &&
+          isValidBidStep(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'NAMING_TRUMP' && np == 'PLAYING' &&
+          next.highBid == prev.highBid &&
+          next.highBidder == prev.highBidder &&
+          next.activeTurnSeat == prev.highBidder &&
+          next.bidsSubmitted == 4 &&
+          next.trickNumber == 1 &&
+          next.trickCardsPlayed == 0 &&
+          isSameHandContext(prev, next) &&
+          isSameScores(prev, next)
+        ) ||
+        (
+          pp == 'TRICK_END' && np == 'HAND_END' &&
+          prev.trickNumber == 7 &&
+          next.trickNumber == 7 &&
+          next.trickCardsPlayed == 0 &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isValidHandScoreDelta(prev, next.scoreTeam0, next.scoreTeam1)
+        ) ||
+        (
+          pp == 'HAND_END' && np == 'BIDDING' &&
+          next.handNumber == prev.handNumber + 1 &&
+          next.dealer == (prev.dealer + 1) % 4 &&
+          next.activeTurnSeat == (next.dealer + 1) % 4 &&
+          isSameScores(prev, next) &&
+          isFreshBiddingState(next)
+        ) ||
+        (
+          pp == 'TRICK_END' && np == 'PENDING_GAME_OVER' &&
+          prev.trickNumber == 7 &&
+          next.trickNumber == 7 &&
+          prev.memberUids.size() > 1 &&
+          next.trickCardsPlayed == 0 &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isSameScores(prev, next) &&
+          isValidHandScoreDelta(prev, next.pendingScoreTeam0, next.pendingScoreTeam1)
+        ) ||
+        (
+          pp == 'TRICK_END' && np == 'GAME_OVER' &&
+          prev.trickNumber == 7 &&
+          next.trickNumber == 7 &&
+          prev.memberUids.size() == 1 &&
+          next.trickCardsPlayed == 0 &&
+          next.bidsSubmitted == 4 &&
+          isSamePlayContext(prev, next) &&
+          isValidHandScoreDelta(prev, next.scoreTeam0, next.scoreTeam1)
+        ) ||
+        (
+          pp == 'GAME_OVER' && np == 'BIDDING' &&
+          next.handNumber == 1 &&
+          next.dealer == 3 &&
+          next.activeTurnSeat == 0 &&
+          next.scoreTeam0 == 0 &&
+          next.scoreTeam1 == 0 &&
+          isFreshBiddingState(next)
+        );
+    }
+
+    function isRoomValidGameplayTurnValid(prev, next, uid, affected) {
+      return prev.gamePhase != 'PENDING_GAME_OVER' &&
+        next.seq == prev.seq + 1 &&
+        affected.hasOnly([
+          'gamePhase',
+          'activeTurnSeat',
+          'activeTurnUid',
+          'seq',
+          'handNumber',
+          'dealer',
+          'highBid',
+          'highBidder',
+          'trumpSuit',
+          'scoreTeam0',
+          'scoreTeam1',
+          'pendingScoreTeam0',
+          'pendingScoreTeam1',
+          'bidsSubmitted',
+          'trickNumber',
+          'trickCardsPlayed',
+          'proposedWinnerTeam',
+          'outcomeConfirmedByUids',
+          'gameStateJson',
+          'updatedAt'
+        ]) &&
+        (
+          (
+            prev.gamePhase in ['BIDDING', 'NAMING_TRUMP', 'PLAYING'] &&
+            prev.activeTurnUid != '' &&
+            uid == prev.activeTurnUid
+          ) ||
+          (
+            prev.activeTurnUid == '' &&
+            uid == prev.hostUid
+          )
+        ) &&
+        isValidRoomPhaseTransition(prev, next);
+    }
+
+    function teamNonHostHumanUidSet(seats, hostUid, team) {
+      let a = seats[string(team)];
+      let b = seats[string(team + 2)];
+      return [a.uid, b.uid].toSet().difference([null, hostUid].toSet());
+    }
+
+    function canAdjudicatePendingGameOver(data) {
+      let oppUids = teamNonHostHumanUidSet(data.seats, data.hostUid, 1 - data.proposedWinnerTeam);
+      return (oppUids.size() > 0 && request.auth.uid in oppUids) ||
+        (oppUids.size() == 0 && request.auth.uid in data.memberUids && request.auth.uid != data.hostUid);
+    }
+
+    function isRoomConfirmGameOverValid(prev, next, uid, affected) {
+      return prev.gamePhase == 'PENDING_GAME_OVER' &&
+        next.gamePhase == 'GAME_OVER' &&
+        canAdjudicatePendingGameOver(prev) &&
+        affected.hasOnly([
+          'gamePhase',
+          'scoreTeam0',
+          'scoreTeam1',
+          'pendingScoreTeam0',
+          'pendingScoreTeam1',
+          'outcomeConfirmedByUids',
+          'seq',
+          'updatedAt'
+        ]) &&
+        next.seq == prev.seq + 1 &&
+        next.scoreTeam0 == prev.pendingScoreTeam0 &&
+        next.scoreTeam1 == prev.pendingScoreTeam1 &&
+        next.pendingScoreTeam0 == 0 &&
+        next.pendingScoreTeam1 == 0 &&
+        !(uid in prev.outcomeConfirmedByUids) &&
+        next.outcomeConfirmedByUids.size() == prev.outcomeConfirmedByUids.size() + 1 &&
+        next.outcomeConfirmedByUids.toSet() == prev.outcomeConfirmedByUids.toSet().union([uid].toSet());
+    }
+
+    function isRoomRejectGameOverValid(prev, next, affected) {
+      return prev.gamePhase == 'PENDING_GAME_OVER' &&
+        next.gamePhase == 'TRICK_END' &&
+        canAdjudicatePendingGameOver(prev) &&
+        affected.hasOnly([
+          'gamePhase',
+          'trickCardsPlayed',
+          'pendingScoreTeam0',
+          'pendingScoreTeam1',
+          'proposedWinnerTeam',
+          'outcomeConfirmedByUids',
+          'seq',
+          'updatedAt'
+        ]) &&
+        next.seq == prev.seq + 1 &&
+        next.trickCardsPlayed == 4;
+    }
+
+    function isValidPlayingUpdate(prev, next, uid, affected) {
+      return (
+          isRoomValidGameplayTurnValid(prev, next, uid, affected) ||
+          isRoomConfirmGameOverValid(prev, next, uid, affected) ||
+          isRoomRejectGameOverValid(prev, next, affected)
+        ) &&
+        isValidPlayingRoomFields(next);
+    }
+
+    function isValidRoomUpdate(prev, next, uid) {
+      let affected = next.diff(prev).affectedKeys();
+      return next.updatedAt == request.time &&
+        next.updatedAt >= prev.createdAt &&
+        !affected.hasAny(['roomCode', 'hostUid', 'createdAt']) &&
+        (
+          (
+            prev.status == 'LOBBY' &&
+            next.status == 'LOBBY' &&
+            isValidLobbyUpdate(prev, next, uid, affected)
+          ) ||
+          (
+            prev.status == 'LOBBY' &&
+            next.status == 'PLAYING' &&
+            uid == prev.hostUid &&
+            affected.hasOnly([
+              'status',
+              'gamePhase',
+              'handNumber',
+              'dealer',
+              'highBid',
+              'highBidder',
+              'trumpSuit',
+              'scoreTeam0',
+              'scoreTeam1',
+              'pendingScoreTeam0',
+              'pendingScoreTeam1',
+              'activeTurnSeat',
+              'activeTurnUid',
+              'seq',
+              'bidsSubmitted',
+              'trickNumber',
+              'trickCardsPlayed',
+              'proposedWinnerTeam',
+              'outcomeConfirmedByUids',
+              'gameStateJson',
+              'updatedAt'
+            ]) &&
+            isRoomHostStartGameValid(next) &&
+            isValidPlayingRoomFields(next)
+          ) ||
+          (
+            prev.status == 'PLAYING' &&
+            next.status == 'PLAYING' &&
+            isValidPlayingUpdate(prev, next, uid, affected)
+          )
+        );
     }
 
     // ===============================================================
@@ -409,12 +1166,13 @@ service cloud.firestore {
       allow delete: if isDocOwner();
     }
 
-    // Public non-PII leaderboard & per-bot stats (authenticated read; constrained owner write; no delete)
+    // Public non-PII leaderboard & per-bot stats (authenticated read; server-time & cooldown owner write; no delete)
     match /leaderboard/{userId} {
       allow get, list: if isAuthenticated();
       allow create: if isOwner(userId) &&
         uidUnchanged() &&
         isValidLeaderboardEntry(request.resource.data, userId) &&
+        request.resource.data.updatedAt == request.time &&
         request.resource.data.gamesPlayed <= 1 &&
         (
           request.resource.data.gamesPlayed > 0 ||
@@ -424,12 +1182,32 @@ service cloud.firestore {
         uidNotModified() &&
         areImmutableFieldsUnchanged(['uid']) &&
         isValidLeaderboardEntry(request.resource.data, userId) &&
-        request.resource.data.updatedAt >= resource.data.updatedAt &&
         (
           isLeaderboardDisplayNameSync() ||
           isValidLeaderboardMatchIncrement()
         );
       allow delete: if false;
+    }
+
+    // Real-time multiplayer rooms (LOBBY/member get; no list; server timestamps; strict lobby, turn, confirm, & reject transitions; host delete)
+    match /rooms/{roomCode} {
+      allow get: if isAuthenticated() &&
+        (
+          resource == null ||
+          resource.data.status == 'LOBBY' ||
+          request.auth.uid in resource.data.memberUids
+        );
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        request.resource.data.hostUid == request.auth.uid &&
+        request.resource.data.status == 'LOBBY' &&
+        request.resource.data.memberUids == [request.auth.uid] &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidRoom(request.resource.data, roomCode);
+      allow update: if isAuthenticated() &&
+        isValidRoomUpdate(resource.data, request.resource.data, request.auth.uid);
+      allow delete: if isAuthenticated() && resource != null && resource.data.hostUid == request.auth.uid && (resource.data.status == 'LOBBY' || resource.data.gamePhase == 'GAME_OVER');
     }
 
     // Default deny all other paths and subcollections
