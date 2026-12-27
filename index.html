@@ -205,8 +205,9 @@
       border-radius: 999px;
     }
 
-    /* Native How to Play Modal Dialog & Accessible Tabs */
-    dialog#modal-rules {
+    /* Native Modal Dialogs (How to Play & Stats/Leaderboard) & Accessible Tabs */
+    dialog#modal-rules,
+    dialog#modal-stats {
       margin: auto;
       padding: 0;
       border: 0;
@@ -217,15 +218,18 @@
       max-height: 90dvh;
       overflow: visible;
     }
-    dialog#modal-rules[open] {
+    dialog#modal-rules[open],
+    dialog#modal-stats[open] {
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    dialog#modal-rules:modal {
+    dialog#modal-rules:modal,
+    dialog#modal-stats:modal {
       overscroll-behavior: contain;
     }
-    dialog#modal-rules::backdrop {
+    dialog#modal-rules::backdrop,
+    dialog#modal-stats::backdrop {
       background: rgba(2, 6, 23, 0.8);
       backdrop-filter: blur(4px);
       overflow: hidden;
@@ -337,7 +341,7 @@
     <div class="w-full max-w-md my-auto bg-slate-950/82 backdrop-blur-xl border border-amber-500/25 rounded-3xl shadow-2xl p-4 sm:p-6">
       <!-- Compact Header Row -->
       <div class="flex items-start justify-between gap-2 mb-4">
-        <div>
+        <div class="min-w-0">
           <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 tracking-wide leading-tight">
             7-CARD PITCH
           </h1>
@@ -345,15 +349,45 @@
             2v2 Setback • 4-Point Pitch • Race to 21
           </p>
         </div>
-        <button id="btn-lobby-guide" type="button" onclick="openRulesModal()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/35 hover:border-amber-400/60 text-amber-300 text-xs font-bold shrink-0 whitespace-nowrap flex items-center gap-1.5">
-          <span aria-hidden="true">📖</span><span>How to Play</span>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-lobby-stats" type="button" onclick="openStatsModal()" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/35 hover:border-emerald-400/60 text-emerald-300 text-xs font-bold shrink-0 whitespace-nowrap flex items-center gap-1" title="Stats &amp; Leaderboard">
+            <span aria-hidden="true">🏆</span><span class="hidden sm:inline">Stats</span>
+          </button>
+          <button id="btn-lobby-guide" type="button" onclick="openRulesModal()" class="game-btn px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/35 hover:border-amber-400/60 text-amber-300 text-xs font-bold shrink-0 whitespace-nowrap flex items-center gap-1.5">
+            <span aria-hidden="true">📖</span><span>How to Play</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Player Name Input -->
+      <!-- Optional Player Display Name (Stored in Anonymous Firebase Profile) -->
       <div class="mb-3.5">
-        <input id="player-name-input" type="text" maxlength="16" value="Player 1" placeholder="Your name" aria-label="Your Display Name"
-          class="w-full bg-slate-900/90 border border-emerald-500/25 focus:border-amber-400 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none transition" />
+        <div class="flex items-center justify-between mb-1">
+          <label for="player-name-input" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Display Name (Optional)</label>
+          <span id="profile-sync-badge" class="text-[10px] text-emerald-300/80 font-medium">Connecting...</span>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="player-name-input" type="text" maxlength="24" value="Player 1" placeholder="Display name (optional)" aria-label="Your Display Name"
+            class="flex-1 min-w-0 bg-slate-900/90 border border-emerald-500/25 focus:border-amber-400 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none transition" />
+          <button id="btn-save-profile" type="button" onclick="saveDisplayNameProfile(true)" class="game-btn px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-emerald-200 text-xs font-bold shrink-0">
+            Save
+          </button>
+        </div>
+      </div>
+
+      <!-- Saved In-Progress Solo Game Resume Banner -->
+      <div id="resume-game-banner" class="hidden mb-3.5 rounded-2xl bg-emerald-950/80 border border-emerald-400/45 p-3 shadow-lg">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="min-w-0">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Saved Game Ready</div>
+            <div id="resume-game-meta" class="text-xs text-slate-200 truncate">Hand 1 • Us 0 – 0 Them</div>
+          </div>
+          <button type="button" onclick="discardSavedGame()" class="text-[11px] text-slate-400 hover:text-rose-300 font-semibold px-1.5 py-1 shrink-0" title="Discard saved game">
+            Discard
+          </button>
+        </div>
+        <button id="btn-resume-game" type="button" onclick="resumeSavedGame()" class="game-btn w-full py-2 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow">
+          ▶ Resume Where You Left Off
+        </button>
       </div>
 
       <!-- Mode Selector Tabs (Online Room UI hidden for minimalist solo experience; functionality preserved) -->
@@ -666,7 +700,10 @@
 
       <!-- Action Button -->
       <div id="summary-actions" class="flex gap-2">
-        <button id="btn-next-hand" onclick="handleNextHandClick()" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow-lg">
+        <button id="btn-summary-stats" type="button" onclick="openStatsModal('stats')" class="hidden game-btn px-3.5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 font-bold text-xs sm:text-sm whitespace-nowrap">
+          🏆 Stats
+        </button>
+        <button id="btn-next-hand" onclick="handleNextHandClick()" class="game-btn flex-1 py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm shadow-lg">
           Deal Next Hand
         </button>
         <div id="summary-waiting-host" class="hidden w-full py-3 rounded-2xl bg-slate-800 text-emerald-300 text-xs font-bold text-center">
@@ -845,12 +882,74 @@
   </dialog>
 
   <!-- ========================================================= -->
+  <!-- MODAL: STATS, BOT RECORD, LEADERBOARD & MATCH HISTORY     -->
+  <!-- ========================================================= -->
+  <dialog id="modal-stats" closedby="any" aria-labelledby="stats-modal-title">
+    <div class="w-full bg-slate-900 border border-emerald-400/35 rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden">
+      <!-- Fixed Header -->
+      <div class="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-800">
+        <div>
+          <h1 id="stats-modal-title" class="font-display text-base sm:text-lg font-bold text-amber-300 leading-tight">
+            Stats &amp; Leaderboard
+          </h1>
+          <p id="stats-modal-subtitle" class="text-[11px] text-slate-400 mt-0.5">Solo record, bot matchups &amp; match history</p>
+        </div>
+        <button type="button" onclick="closeStatsModal()" aria-label="Close Stats and Leaderboard" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold shrink-0 flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <!-- Accessible 3-Tab Bar -->
+      <div id="stats-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Stats and Leaderboard sections" class="rules-tablist shrink-0 bg-slate-950/75 border-b border-slate-800 px-2 pt-1.5 gap-1">
+        <button type="button" role="tab" id="stats-tab-stats" data-stats-tab="stats" aria-selected="true" tabindex="0" focusgroupstart autofocus onclick="switchStatsTab('stats')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          My Stats
+        </button>
+        <button type="button" role="tab" id="stats-tab-leaderboard" data-stats-tab="leaderboard" aria-selected="false" tabindex="-1" onclick="switchStatsTab('leaderboard')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          Leaderboard
+        </button>
+        <button type="button" role="tab" id="stats-tab-history" data-stats-tab="history" aria-selected="false" tabindex="-1" onclick="switchStatsTab('history')" class="rules-tab py-2 px-3 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap text-center">
+          History
+        </button>
+      </div>
+
+      <!-- Scrollable Tab Panels Container -->
+      <div id="stats-panels-scroll" class="flex-1 min-h-0 overflow-y-auto modal-scroll text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <div id="stats-panel-stats" role="tabpanel" aria-labelledby="stats-tab-stats" tabindex="0">
+          <div id="stats-my-content" class="p-4 sm:p-5 space-y-3">
+            <p class="text-slate-400 text-center py-6">Loading your stats...</p>
+          </div>
+        </div>
+        <div id="stats-panel-leaderboard" role="tabpanel" aria-labelledby="stats-tab-leaderboard" hidden="until-found">
+          <div id="stats-leaderboard-content" class="p-4 sm:p-5 space-y-2">
+            <p class="text-slate-400 text-center py-6">Loading leaderboard...</p>
+          </div>
+        </div>
+        <div id="stats-panel-history" role="tabpanel" aria-labelledby="stats-tab-history" hidden="until-found">
+          <div id="stats-history-content" class="p-4 sm:p-5 space-y-2">
+            <p class="text-slate-400 text-center py-6">Loading match history...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fixed Footer -->
+      <div class="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-800 bg-slate-900/95 flex items-center gap-2">
+        <button type="button" onclick="refreshStatsData()" class="game-btn px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-emerald-200 font-bold text-xs sm:text-sm whitespace-nowrap">
+          ↻ Refresh
+        </button>
+        <button type="button" onclick="closeStatsModal()" class="game-btn flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">
+          Done
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ========================================================= -->
   <!-- MODAL: CONFIRM LEAVE GAME                                 -->
   <!-- ========================================================= -->
   <div id="modal-leave" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
     <div class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl p-5 text-center">
       <h3 class="font-display text-lg font-bold text-white mb-2">Return to Lobby?</h3>
-      <p class="text-xs text-slate-300 mb-4">Your current match progress will end.</p>
+      <p class="text-xs text-slate-300 mb-4">Your solo game is auto-saved so you can resume anytime from the lobby.</p>
       <div class="flex gap-2">
         <button onclick="closeLeaveModal()" class="game-btn flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">Cancel</button>
         <button onclick="confirmLeaveGame()" class="game-btn flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Leave</button>
@@ -1350,20 +1449,655 @@
     };
 
     // =========================================================================
-    // FIREBASE INITIALIZATION (LAZY / NON-BLOCKING FOR SOLO PLAY)
+    // FIREBASE CONFIGURATION, ANONYMOUS AUTH, CLOUD SAVE/RESUME & STATS
     // =========================================================================
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyCEMD-TBA-sJ9e4HFKzyT0Fx11JmqIEdaM',
+      appId: '1:1070914053236:web:4676a59cfb494e99cd5d21',
+      authDomain: 'numeric-discovery-46t0w.firebaseapp.com',
+      messagingSenderId: '1070914053236',
+      projectId: 'numeric-discovery-46t0w',
+      projectNumber: '1070914053236',
+      storageBucket: 'numeric-discovery-46t0w.firebasestorage.app',
+      firestoreDatabaseId: 'setback-db'
+    };
+
+    let userProfileDoc = null;
+    let savedSoloDoc = null;
+    let lastSavedGameUpdatedAt = 0;
+    let saveQueuePromise = Promise.resolve();
+    let recordedMatchIds = new Set();
+    let cachedLeaderboard = [];
+    let cachedMyStats = null;
+    let cachedMatchHistory = [];
+    let statsLoadedOnce = false;
+    let activeStatsTab = 'stats';
+    const STATS_TABS = ['stats', 'leaderboard', 'history'];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function createEmptyVsBots() {
+      return {
+        nicole: { wins: 0, losses: 0 },
+        brian: { wins: 0, losses: 0 },
+        ann: { wins: 0, losses: 0 },
+        hasan: { wins: 0, losses: 0 }
+      };
+    }
+
+    function setProfileSyncBadge(text, isError = false) {
+      const badge = document.getElementById('profile-sync-badge');
+      if (!badge) return;
+      badge.textContent = text;
+      badge.className = isError
+        ? 'text-[10px] text-amber-300/90 font-medium'
+        : 'text-[10px] text-emerald-300/85 font-medium';
+    }
+
+    function handleFirestoreError(error, operationType, path) {
+      const u = auth?.currentUser || currentUser;
+      const errInfo = {
+        error: error instanceof Error ? error.message : String(error),
+        operationType,
+        path,
+        authInfo: {
+          userId: u?.uid || null,
+          isAnonymous: u?.isAnonymous ?? null
+        }
+      };
+      console.error('Firestore Error:', JSON.stringify(errInfo));
+    }
+
+    function getRawDisplayNameInput() {
+      const input = document.getElementById('player-name-input');
+      return input ? input.value.trim().slice(0, 24) : '';
+    }
+
+    function getSafeNonEmptyDisplayName() {
+      const raw = getRawDisplayNameInput();
+      return raw.length >= 1 ? raw : 'Player 1';
+    }
+
+    function updateResumeBannerUI() {
+      const banner = document.getElementById('resume-game-banner');
+      const meta = document.getElementById('resume-game-meta');
+      if (!banner || !meta) return;
+
+      if (!savedSoloDoc || !savedSoloDoc.gameStateJson || savedSoloDoc.phase === 'GAME_OVER') {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const partnerName = BOT_PERSONAS[savedSoloDoc.soloLineup?.partner]?.name || 'Partner';
+      const oppNames = [
+        BOT_PERSONAS[savedSoloDoc.soloLineup?.west]?.name,
+        BOT_PERSONAS[savedSoloDoc.soloLineup?.east]?.name
+      ].filter(Boolean).join(' & ');
+
+      meta.textContent = `Hand ${savedSoloDoc.handNumber} • Us ${savedSoloDoc.scoreUs} – ${savedSoloDoc.scoreThem} Them (with ${partnerName} vs ${oppNames})`;
+      banner.classList.remove('hidden');
+    }
+
+    async function loadOrCreatePlayerProfile() {
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) return;
+      const path = `users/${currentUser.uid}`;
+      try {
+        const ref = firebaseFns.doc(db, 'users', currentUser.uid);
+        const snap = await firebaseFns.getDoc(ref);
+        if (snap.exists()) {
+          userProfileDoc = snap.data();
+          const input = document.getElementById('player-name-input');
+          if (input && typeof userProfileDoc.displayName === 'string' && userProfileDoc.displayName.length > 0) {
+            input.value = userProfileDoc.displayName;
+          }
+          setProfileSyncBadge('☁️ Cloud Sync On');
+        } else {
+          const now = Math.trunc(Date.now());
+          const initialName = getRawDisplayNameInput();
+          const docData = {
+            uid: currentUser.uid,
+            displayName: initialName,
+            createdAt: now,
+            updatedAt: now
+          };
+          await firebaseFns.setDoc(ref, docData);
+          userProfileDoc = docData;
+          setProfileSyncBadge('☁️ Cloud Sync On');
+        }
+      } catch (err) {
+        handleFirestoreError(err, 'get', path);
+        setProfileSyncBadge('Local Only', true);
+      }
+    }
+
+    window.saveDisplayNameProfile = async function (showFeedback = false) {
+      const rawName = getRawDisplayNameInput();
+      const safeName = getSafeNonEmptyDisplayName();
+
+      if (gameState && appMode === 'solo' && gameState.seats?.[0]) {
+        gameState.seats[0].name = safeName;
+      }
+
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) {
+        if (showFeedback) showToast('Saved locally', 'info');
+        return;
+      }
+
+      const now = Math.trunc(Date.now());
+      const userPath = `users/${currentUser.uid}`;
+      try {
+        const userRef = firebaseFns.doc(db, 'users', currentUser.uid);
+        const prevCreatedAt = Number.isInteger(userProfileDoc?.createdAt) ? userProfileDoc.createdAt : now;
+        const prevUpdatedAt = Number.isInteger(userProfileDoc?.updatedAt) ? userProfileDoc.updatedAt : prevCreatedAt;
+        const nextUpdatedAt = Math.max(now, prevUpdatedAt, prevCreatedAt);
+        const payload = {
+          uid: currentUser.uid,
+          displayName: rawName,
+          createdAt: prevCreatedAt,
+          updatedAt: nextUpdatedAt
+        };
+        await firebaseFns.setDoc(userRef, payload);
+        userProfileDoc = payload;
+
+        // Sync non-empty displayName to existing leaderboard entry if present
+        const lbRef = firebaseFns.doc(db, 'leaderboard', currentUser.uid);
+        const lbSnap = await firebaseFns.getDoc(lbRef);
+        if (lbSnap.exists()) {
+          const prevLb = lbSnap.data();
+          const lbUpdatedAt = Math.max(now, (prevLb.updatedAt || 0) + 1);
+          await firebaseFns.updateDoc(lbRef, {
+            displayName: safeName,
+            updatedAt: lbUpdatedAt
+          });
+        }
+
+        setProfileSyncBadge('☁️ Profile Saved');
+        if (showFeedback) showToast(`Display name saved: ${safeName}`, 'success');
+      } catch (err) {
+        handleFirestoreError(err, 'write', userPath);
+        setProfileSyncBadge('Sync Error', true);
+      }
+    };
+
+    function queueSaveSoloGameState(st) {
+      if (appMode !== 'solo' || !st || !firebaseReady || !currentUser || !db || !firebaseFns) return;
+      if (st.phase === 'GAME_OVER') {
+        clearSavedSoloGameFromCloud();
+        return;
+      }
+
+      const lineup = {
+        partner: st.seats?.[2]?.personaId || soloLineup.partner,
+        west: st.seats?.[1]?.personaId || soloLineup.west,
+        east: st.seats?.[3]?.personaId || soloLineup.east
+      };
+      const serialized = JSON.stringify(st);
+      if (serialized.length > 65536) return;
+
+      const snapshotData = {
+        uid: currentUser.uid,
+        gameStateJson: serialized,
+        soloLineup: lineup,
+        handNumber: Math.max(1, Math.min(200, Math.trunc(st.handNumber || 1))),
+        phase: st.phase,
+        scoreUs: Math.max(-200, Math.min(200, Math.trunc(st.scores?.[0] || 0))),
+        scoreThem: Math.max(-200, Math.min(200, Math.trunc(st.scores?.[1] || 0))),
+        updatedAt: 0
+      };
+
+      saveQueuePromise = saveQueuePromise.then(async () => {
+        if (!currentUser || !db || !firebaseFns) return;
+        const nextUpdatedAt = Math.max(Math.trunc(Date.now()), lastSavedGameUpdatedAt + 1);
+        snapshotData.updatedAt = nextUpdatedAt;
+        try {
+          const ref = firebaseFns.doc(db, 'savedGames', currentUser.uid);
+          await firebaseFns.setDoc(ref, snapshotData);
+          lastSavedGameUpdatedAt = nextUpdatedAt;
+          savedSoloDoc = snapshotData;
+          try { sessionStorage.removeItem('setback_left_to_lobby'); } catch (_) {}
+        } catch (err) {
+          handleFirestoreError(err, 'write', `savedGames/${currentUser.uid}`);
+        }
+      });
+    }
+
+    function clearSavedSoloGameFromCloud() {
+      savedSoloDoc = null;
+      updateResumeBannerUI();
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) return;
+      saveQueuePromise = saveQueuePromise.then(async () => {
+        if (!currentUser || !db || !firebaseFns) return;
+        try {
+          await firebaseFns.deleteDoc(firebaseFns.doc(db, 'savedGames', currentUser.uid));
+        } catch (err) {
+          handleFirestoreError(err, 'delete', `savedGames/${currentUser.uid}`);
+        }
+      });
+    }
+
+    function restoreSavedSoloGame(docData, showResumeToast = true) {
+      if (!docData || !docData.gameStateJson) return false;
+      try {
+        const parsed = JSON.parse(docData.gameStateJson);
+        if (!parsed || !Array.isArray(parsed.seats) || parsed.seats.length !== 4 || !Array.isArray(parsed.hands)) {
+          return false;
+        }
+        appMode = 'solo';
+        isHost = true;
+        mySeat = 0;
+        if (docData.soloLineup?.partner && BOT_PERSONAS[docData.soloLineup.partner]) {
+          soloLineup = {
+            partner: docData.soloLineup.partner,
+            west: docData.soloLineup.west,
+            east: docData.soloLineup.east
+          };
+        }
+        clearBotTimer();
+        lastShownChatterSeq = parsed.chatter?.seq ?? -1;
+        gameState = parsed;
+        try { sessionStorage.removeItem('setback_left_to_lobby'); } catch (_) {}
+        renderGame();
+        if (showResumeToast) {
+          showToast(`Resumed Hand ${parsed.handNumber} • Us ${parsed.scores[0]}–${parsed.scores[1]} Them`, 'success');
+        }
+        return true;
+      } catch (err) {
+        console.warn('Could not parse saved game state:', err);
+        return false;
+      }
+    }
+
+    window.resumeSavedGame = function () {
+      if (!savedSoloDoc) return;
+      restoreSavedSoloGame(savedSoloDoc, true);
+    };
+
+    window.discardSavedGame = function () {
+      clearSavedSoloGameFromCloud();
+      showToast('Saved game discarded', 'info');
+    };
+
+    async function loadSavedSoloGameOnInit() {
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) return;
+      const path = `savedGames/${currentUser.uid}`;
+      try {
+        const snap = await firebaseFns.getDoc(firebaseFns.doc(db, 'savedGames', currentUser.uid));
+        if (!snap.exists()) {
+          savedSoloDoc = null;
+          updateResumeBannerUI();
+          return;
+        }
+        const data = snap.data();
+        lastSavedGameUpdatedAt = Number.isInteger(data.updatedAt) ? data.updatedAt : 0;
+        if (data.phase === 'GAME_OVER') {
+          savedSoloDoc = null;
+          updateResumeBannerUI();
+          return;
+        }
+        savedSoloDoc = data;
+        updateResumeBannerUI();
+
+        // Auto-resume seamlessly if user refreshed mid-hand (and did not explicitly leave to lobby)
+        let leftToLobby = false;
+        try { leftToLobby = sessionStorage.getItem('setback_left_to_lobby') === '1'; } catch (_) {}
+        if (!leftToLobby && !gameState) {
+          restoreSavedSoloGame(data, true);
+        }
+      } catch (err) {
+        handleFirestoreError(err, 'get', path);
+      }
+    }
+
+    async function recordCompletedSoloMatch(st) {
+      if (appMode !== 'solo' || !st || st.phase !== 'GAME_OVER') return;
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) return;
+
+      const matchKey = st.matchId || `m_${st.handNumber}_${st.scores[0]}_${st.scores[1]}_${st.seq}`;
+      if (recordedMatchIds.has(matchKey)) return;
+      recordedMatchIds.add(matchKey);
+
+      const won = st.winnerTeam === 0;
+      const scoreUs = Math.max(-200, Math.min(200, Math.trunc(st.scores[0] || 0)));
+      const scoreThem = Math.max(-200, Math.min(200, Math.trunc(st.scores[1] || 0)));
+      const handsPlayed = Math.max(1, Math.min(200, Math.trunc(st.handNumber || 1)));
+      const partner = st.seats?.[2]?.personaId || soloLineup.partner;
+      const opponents = [
+        st.seats?.[1]?.personaId || soloLineup.west,
+        st.seats?.[3]?.personaId || soloLineup.east
+      ];
+      const displayName = getSafeNonEmptyDisplayName();
+      const now = Math.trunc(Date.now());
+
+      // 1. Write immutable match history record
+      try {
+        await firebaseFns.addDoc(firebaseFns.collection(db, 'matchHistory'), {
+          uid: currentUser.uid,
+          displayName,
+          won,
+          scoreUs,
+          scoreThem,
+          handsPlayed,
+          partner,
+          opponents,
+          completedAt: now
+        });
+      } catch (err) {
+        handleFirestoreError(err, 'create', 'matchHistory');
+      }
+
+      // 2. Update owner's leaderboard & per-bot win/loss stats
+      const lbPath = `leaderboard/${currentUser.uid}`;
+      try {
+        const lbRef = firebaseFns.doc(db, 'leaderboard', currentUser.uid);
+        const snap = await firebaseFns.getDoc(lbRef);
+        const prev = snap.exists() ? snap.data() : null;
+        const prevWins = prev?.wins || 0;
+        const prevLosses = prev?.losses || 0;
+        const prevGames = prev?.gamesPlayed || 0;
+        const nextWins = prevWins + (won ? 1 : 0);
+        const nextLosses = prevLosses + (won ? 0 : 1);
+        const nextGames = nextWins + nextLosses;
+        const nextWinRate = nextGames === 0 ? 0 : Math.round((nextWins / nextGames) * 100);
+        const margin = scoreUs - scoreThem;
+        const nextBestMargin = prevGames === 0 ? margin : Math.max(prev.bestMargin, margin);
+
+        const vsBots = createEmptyVsBots();
+        for (const botId of PERSONA_ORDER) {
+          vsBots[botId] = {
+            wins: prev?.vsBots?.[botId]?.wins || 0,
+            losses: prev?.vsBots?.[botId]?.losses || 0
+          };
+        }
+        for (const oppId of opponents) {
+          if (vsBots[oppId]) {
+            if (won) vsBots[oppId].wins += 1;
+            else vsBots[oppId].losses += 1;
+          }
+        }
+
+        const nextUpdatedAt = Math.max(now, (prev?.updatedAt || 0) + 1);
+        const nextEntry = {
+          uid: currentUser.uid,
+          displayName,
+          wins: nextWins,
+          losses: nextLosses,
+          gamesPlayed: nextGames,
+          winRate: nextWinRate,
+          bestMargin: nextBestMargin,
+          vsBots,
+          updatedAt: nextUpdatedAt
+        };
+        await firebaseFns.setDoc(lbRef, nextEntry);
+        cachedMyStats = nextEntry;
+        statsLoadedOnce = false;
+      } catch (err) {
+        handleFirestoreError(err, 'write', lbPath);
+      }
+
+      // 3. Clear the completed solo game from savedGames
+      clearSavedSoloGameFromCloud();
+    }
+
+    // =========================================================================
+    // STATS, BOT MATCHUPS, LEADERBOARD & MATCH HISTORY MODAL
+    // =========================================================================
+    window.switchStatsTab = function (tabId, focusTab = false) {
+      const target = STATS_TABS.includes(tabId) ? tabId : 'stats';
+      activeStatsTab = target;
+      let selectedTabEl = null;
+
+      for (const id of STATS_TABS) {
+        const isSelected = id === target;
+        const tab = document.getElementById(`stats-tab-${id}`);
+        const panel = document.getElementById(`stats-panel-${id}`);
+        if (tab) {
+          tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          tab.tabIndex = isSelected ? 0 : -1;
+          tab.toggleAttribute('focusgroupstart', isSelected);
+          if (isSelected) selectedTabEl = tab;
+        }
+        if (panel) {
+          if (isSelected) {
+            panel.removeAttribute('hidden');
+            panel.tabIndex = 0;
+          } else {
+            panel.hidden = 'until-found';
+            panel.removeAttribute('tabindex');
+          }
+        }
+      }
+
+      const scroller = document.getElementById('stats-panels-scroll');
+      if (scroller) scroller.scrollTop = 0;
+      if (selectedTabEl && focusTab) selectedTabEl.focus();
+    };
+
+    window.openStatsModal = function (initialTab = 'stats') {
+      const dialog = document.getElementById('modal-stats');
+      if (!dialog) return;
+      window.switchStatsTab(initialTab);
+      if (!dialog.open) dialog.showModal();
+      window.refreshStatsData();
+    };
+
+    window.closeStatsModal = function () {
+      const dialog = document.getElementById('modal-stats');
+      if (dialog && dialog.open) dialog.close();
+    };
+
+    window.refreshStatsData = async function () {
+      const myEl = document.getElementById('stats-my-content');
+      const lbEl = document.getElementById('stats-leaderboard-content');
+      const histEl = document.getElementById('stats-history-content');
+
+      if (!firebaseReady || !currentUser || !db || !firebaseFns) {
+        const offlineMsg = '<p class="text-slate-400 text-center py-6">Connecting to cloud stats — please try again in a moment.</p>';
+        if (myEl) myEl.innerHTML = offlineMsg;
+        if (lbEl) lbEl.innerHTML = offlineMsg;
+        if (histEl) histEl.innerHTML = offlineMsg;
+        return;
+      }
+
+      try {
+        const [mySnap, lbSnap, histSnap] = await Promise.all([
+          firebaseFns.getDoc(firebaseFns.doc(db, 'leaderboard', currentUser.uid)),
+          firebaseFns.getDocs(firebaseFns.query(
+            firebaseFns.collection(db, 'leaderboard'),
+            firebaseFns.orderBy('wins', 'desc'),
+            firebaseFns.limit(20)
+          )),
+          firebaseFns.getDocs(firebaseFns.query(
+            firebaseFns.collection(db, 'matchHistory'),
+            firebaseFns.where('uid', '==', currentUser.uid),
+            firebaseFns.limit(50)
+          ))
+        ]);
+
+        cachedMyStats = mySnap.exists() ? mySnap.data() : null;
+        cachedLeaderboard = lbSnap.docs.map(d => d.data());
+        cachedMatchHistory = histSnap.docs
+          .map(d => d.data())
+          .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+        statsLoadedOnce = true;
+
+        renderStatsModalContents();
+      } catch (err) {
+        handleFirestoreError(err, 'list', 'leaderboard/matchHistory');
+        if (myEl) myEl.innerHTML = '<p class="text-rose-300 text-center py-6">Could not load stats right now.</p>';
+      }
+    };
+
+    function renderStatsModalContents() {
+      const myEl = document.getElementById('stats-my-content');
+      const lbEl = document.getElementById('stats-leaderboard-content');
+      const histEl = document.getElementById('stats-history-content');
+      const stats = cachedMyStats || {
+        displayName: getSafeNonEmptyDisplayName(),
+        wins: 0,
+        losses: 0,
+        gamesPlayed: 0,
+        winRate: 0,
+        bestMargin: 0,
+        vsBots: createEmptyVsBots()
+      };
+
+      if (myEl) {
+        const botCards = PERSONA_ORDER.map((pid) => {
+          const p = BOT_PERSONAS[pid];
+          const rec = stats.vsBots?.[pid] || { wins: 0, losses: 0 };
+          const total = rec.wins + rec.losses;
+          const pct = total > 0 ? Math.round((rec.wins / total) * 100) : 0;
+          return `
+            <div class="rounded-2xl bg-slate-950/75 border border-slate-700/70 p-2.5 flex items-center gap-2.5">
+              ${renderPersonaAvatar(pid, 'w-10 h-10')}
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-white text-xs truncate">vs. ${p.name}</div>
+                <div class="text-[11px] text-slate-300 tabular-nums">
+                  <span class="text-emerald-300 font-bold">${rec.wins}W</span> – <span class="text-rose-300 font-bold">${rec.losses}L</span>
+                  ${total > 0 ? `<span class="text-slate-400">(${pct}%)</span>` : '<span class="text-slate-500">(No games)</span>'}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        myEl.innerHTML = `
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-2xl bg-emerald-950/55 border border-emerald-500/30 p-3 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Record</div>
+              <div class="text-lg font-extrabold text-white tabular-nums mt-0.5">${stats.wins}–${stats.losses}</div>
+            </div>
+            <div class="rounded-2xl bg-amber-950/40 border border-amber-500/30 p-3 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Win Rate</div>
+              <div class="text-lg font-extrabold text-white tabular-nums mt-0.5">${stats.winRate}%</div>
+            </div>
+            <div class="rounded-2xl bg-slate-950/75 border border-slate-700/70 p-3 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best Margin</div>
+              <div class="text-lg font-extrabold text-white tabular-nums mt-0.5">${stats.gamesPlayed > 0 ? (stats.bestMargin > 0 ? `+${stats.bestMargin}` : stats.bestMargin) : '—'}</div>
+            </div>
+          </div>
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">Head-to-Head vs. Bots</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${botCards}</div>
+          </div>
+          ${stats.gamesPlayed === 0 ? '<p class="text-[11px] text-slate-400 text-center">Finish a match to 21 to log your first leaderboard entry and bot stats!</p>' : ''}
+        `;
+      }
+
+      if (lbEl) {
+        if (cachedLeaderboard.length === 0) {
+          lbEl.innerHTML = '<p class="text-slate-400 text-center py-6">No completed matches yet. Finish a game to claim #1!</p>';
+        } else {
+          lbEl.innerHTML = cachedLeaderboard.map((entry, idx) => {
+            const isMe = currentUser && entry.uid === currentUser.uid;
+            const rankBadge = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
+            return `
+              <div class="rounded-2xl px-3 py-2.5 border flex items-center justify-between gap-2 ${isMe ? 'bg-emerald-950/60 border-emerald-400/50' : 'bg-slate-950/70 border-slate-800'}">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 text-center font-extrabold text-amber-300 shrink-0">${rankBadge}</span>
+                  <div class="min-w-0">
+                    <div class="font-bold text-white truncate">
+                      ${escapeHtml(entry.displayName)}${isMe ? ' <span class="text-[10px] text-emerald-300 font-semibold">(You)</span>' : ''}
+                    </div>
+                    <div class="text-[10px] text-slate-400">${entry.gamesPlayed} match${entry.gamesPlayed === 1 ? '' : 'es'} • Best ${entry.bestMargin > 0 ? `+${entry.bestMargin}` : entry.bestMargin}</div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0 tabular-nums">
+                  <div class="text-xs font-extrabold text-white"><span class="text-emerald-300">${entry.wins}W</span> – <span class="text-rose-300">${entry.losses}L</span></div>
+                  <div class="text-[10px] text-amber-300 font-semibold">${entry.winRate}%</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (histEl) {
+        if (cachedMatchHistory.length === 0) {
+          histEl.innerHTML = '<p class="text-slate-400 text-center py-6">No completed matches recorded yet.</p>';
+        } else {
+          histEl.innerHTML = cachedMatchHistory.map((m) => {
+            const partnerName = BOT_PERSONAS[m.partner]?.name || m.partner;
+            const opps = (m.opponents || []).map(id => BOT_PERSONAS[id]?.name || id).join(' & ');
+            const dateStr = m.completedAt ? new Date(m.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+            return `
+              <div class="rounded-2xl bg-slate-950/75 border ${m.won ? 'border-emerald-500/35' : 'border-rose-500/35'} p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${m.won ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${m.won ? 'Win' : 'Loss'}</span>
+                    <span class="font-extrabold text-white tabular-nums">Us ${m.scoreUs} – ${m.scoreThem} Them</span>
+                  </div>
+                  <div class="text-[11px] text-slate-300 mt-1 truncate">With ${escapeHtml(partnerName)} vs ${escapeHtml(opps)}</div>
+                  <div class="text-[10px] text-slate-400">${m.handsPlayed} hand${m.handsPlayed === 1 ? '' : 's'}${dateStr ? ` • ${dateStr}` : ''}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function initStatsDialog() {
+      const dialog = document.getElementById('modal-stats');
+      const tablist = document.getElementById('stats-tablist');
+      const nameInput = document.getElementById('player-name-input');
+
+      if (nameInput) {
+        nameInput.addEventListener('change', () => window.saveDisplayNameProfile(false));
+      }
+
+      if (tablist) {
+        tablist.addEventListener('keydown', (e) => {
+          const currentIdx = STATS_TABS.indexOf(activeStatsTab);
+          if (currentIdx === -1) return;
+          let nextIdx = null;
+          if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % STATS_TABS.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + STATS_TABS.length) % STATS_TABS.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = STATS_TABS.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            window.switchStatsTab(STATS_TABS[nextIdx], true);
+          }
+        });
+      }
+
+      for (const id of STATS_TABS) {
+        const panel = document.getElementById(`stats-panel-${id}`);
+        if (panel) panel.addEventListener('beforematch', () => window.switchStatsTab(id));
+      }
+
+      if (dialog) {
+        dialog.addEventListener('close', () => { dialog.returnValue = ''; });
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          const outside = (e) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+          dialog.addEventListener('pointerup', (e) => {
+            if (pressedOutside && outside(e) && dialog.open) dialog.close();
+            pressedOutside = false;
+          });
+        }
+      }
+    }
+
     async function initFirebase() {
       const statusEl = document.getElementById('online-status-text');
       const uidEl = document.getElementById('online-user-id');
-      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-        if (statusEl) statusEl.textContent = 'Offline Solo Mode';
-        if (uidEl) uidEl.textContent = 'Local';
-        return;
-      }
       try {
-        const firebaseConfig = typeof __firebase_config === 'string'
-          ? JSON.parse(__firebase_config)
-          : __firebase_config;
+        const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+          ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
+          : DEFAULT_FIREBASE_CONFIG;
 
         const [appMod, authMod, fsMod] = await Promise.all([
           import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
@@ -1373,21 +2107,46 @@
 
         firebaseFns = { ...appMod, ...authMod, ...fsMod };
         const app = firebaseFns.initializeApp(firebaseConfig);
-        db = firebaseFns.getFirestore(app);
+        db = firebaseConfig.firestoreDatabaseId
+          ? firebaseFns.getFirestore(app, firebaseConfig.firestoreDatabaseId)
+          : firebaseFns.getFirestore(app);
         auth = firebaseFns.getAuth(app);
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await firebaseFns.signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await firebaseFns.signInAnonymously(auth);
-        }
+        let initialSignInAttempted = false;
+        let initializedUid = null;
 
-        currentUser = auth.currentUser;
-        firebaseReady = Boolean(currentUser);
-        if (statusEl) statusEl.textContent = firebaseReady ? 'Online Multiplayer Ready' : 'Auth unavailable';
-        if (uidEl) uidEl.textContent = currentUser ? currentUser.uid : 'Unavailable';
+        firebaseFns.onAuthStateChanged(auth, async (user) => {
+          if (!user) {
+            if (!initialSignInAttempted) {
+              initialSignInAttempted = true;
+              try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                  await firebaseFns.signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                  await firebaseFns.signInAnonymously(auth);
+                }
+              } catch (authErr) {
+                console.warn('Anonymous sign-in failed (Solo mode unaffected):', authErr);
+                setProfileSyncBadge('Offline Solo', true);
+              }
+            }
+            return;
+          }
+
+          currentUser = user;
+          firebaseReady = true;
+          if (statusEl) statusEl.textContent = 'Cloud Sync & Multiplayer Ready';
+          if (uidEl) uidEl.textContent = user.uid;
+
+          if (initializedUid !== user.uid) {
+            initializedUid = user.uid;
+            await loadOrCreatePlayerProfile();
+            await loadSavedSoloGameOnInit();
+          }
+        });
       } catch (err) {
         console.warn('Firebase init skipped/failed (Solo mode unaffected):', err);
+        setProfileSyncBadge('Offline Solo', true);
         if (statusEl) statusEl.textContent = 'Solo Mode Ready';
         if (uidEl) uidEl.textContent = 'Offline';
       }
@@ -1648,6 +2407,10 @@
         window.leaveOnlineRoom();
       }
 
+      if (appMode === 'solo' && gameState && gameState.phase !== 'GAME_OVER') {
+        try { sessionStorage.setItem('setback_left_to_lobby', '1'); } catch (_) {}
+      }
+
       gameState = null;
       activeHintCardId = null;
       activeHintSuit = null;
@@ -1657,6 +2420,7 @@
       document.getElementById('game-table')?.classList.add('hidden');
       document.getElementById('lobby-screen')?.classList.remove('hidden');
       renderPersonaSelector();
+      updateResumeBannerUI();
     };
 
     function getPlayerDisplayName() {
@@ -2941,6 +3705,10 @@
       // Next Hand / Rematch button (Host controls in online mode)
       const nextBtn = document.getElementById('btn-next-hand');
       const waitMsg = document.getElementById('summary-waiting-host');
+      const statsBtn = document.getElementById('btn-summary-stats');
+      if (statsBtn) {
+        statsBtn.classList.toggle('hidden', !(isGameOver && appMode === 'solo'));
+      }
       if (appMode === 'online' && !isHost) {
         nextBtn.classList.add('hidden');
         waitMsg.classList.remove('hidden');
@@ -3055,6 +3823,13 @@
         }
       } else {
         renderGame();
+        if (appMode === 'solo') {
+          if (newState.phase === 'GAME_OVER') {
+            recordCompletedSoloMatch(newState);
+          } else {
+            queueSaveSoloGameState(newState);
+          }
+        }
       }
     }
 
@@ -3144,6 +3919,7 @@
       sfxDeal();
       const prev = gameState.phase === 'GAME_OVER' ? null : gameState;
       const nextState = createHandState(prev, gameState.seats, gameState.settings);
+      nextState.matchId = prev?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       commitGameState(nextState);
     };
 
@@ -3163,7 +3939,7 @@
       const setUncapMode = 'negative_total';
 
       const seats = [
-        { type: 'human', uid: 'local', name: playerName, personaId: null },
+        { type: 'human', uid: currentUser?.uid || 'local', name: playerName, personaId: null },
         makeBotSeat(soloLineup.west),
         makeBotSeat(soloLineup.partner),
         makeBotSeat(soloLineup.east)
@@ -3172,11 +3948,14 @@
       sfxDeal();
       clearBotTimer();
       lastShownChatterSeq = -1;
+      try { sessionStorage.removeItem('setback_left_to_lobby'); } catch (_) {}
       gameState = createHandState(null, seats, { setUncapMode });
+      gameState.matchId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       // Partner kicks off the match with their signature quote!
       const partnerPersona = BOT_PERSONAS[soloLineup.partner];
       gameState.chatter = { personaId: partnerPersona.id, text: partnerPersona.quote, seq: gameState.seq };
       renderGame();
+      queueSaveSoloGameState(gameState);
     };
 
     // =========================================================================
@@ -3556,6 +4335,7 @@
     function bootstrapApp() {
       initHomeScreenAppIcon();
       initRulesGuide();
+      initStatsDialog();
       renderPersonaSelector();
       initFirebase();
     }

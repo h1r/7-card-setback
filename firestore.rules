@@ -1,0 +1,440 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes Firebase Anonymous Authentication
+// (every client has a non-null request.auth.uid) and the following
+// Cloud Firestore data structures (see firebase-blueprint.json):
+//
+// Collection: users
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, == userId)
+//   - displayName: string (required, 0..24 chars)
+//   - createdAt: int (required, immutable, epoch ms 0..8640000000000000)
+//   - updatedAt: int (required, epoch ms 0..8640000000000000, >= createdAt,
+//       monotonic non-decreasing on update)
+//
+// Collection: savedGames
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, == userId)
+//   - gameStateJson: string (required, 2..65536 chars)
+//   - soloLineup: map (required, exact keys: partner, west, east;
+//       each in ['nicole', 'brian', 'ann', 'hasan']; all 3 distinct)
+//   - handNumber: int (required, 1..200)
+//   - phase: string (required, one of BIDDING, NAMING_TRUMP, PLAYING,
+//       TRICK_END, HAND_END, GAME_OVER)
+//   - scoreUs: int (required, -200..200)
+//   - scoreThem: int (required, -200..200)
+//   - updatedAt: int (required, epoch ms 0..8640000000000000,
+//       monotonic non-decreasing on update)
+//
+// Collection: matchHistory
+// Document ID: {matchId} (auto-generated)
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, == request.auth.uid)
+//   - displayName: string (required, trimmed size >= 1, total size <= 24)
+//   - won: bool (required; consistent with winning score >= 21 and higher score)
+//   - scoreUs: int (required, -200..200)
+//   - scoreThem: int (required, -200..200)
+//   - handsPlayed: int (required, 1..200)
+//   - partner: string (required, one of ['nicole', 'brian', 'ann', 'hasan'])
+//   - opponents: list (required, size == 2, each in ['nicole', 'brian', 'ann', 'hasan'],
+//       distinct from each other and from partner)
+//   - completedAt: int (required, epoch ms 0..8640000000000000)
+//
+// Collection: leaderboard
+// Document ID: {userId} (must match request.auth.uid)
+// Fields (non-PII public stats only):
+//   - uid: string (required, immutable, 1..128 chars, == userId)
+//   - displayName: string (required, trimmed size >= 1, total size <= 24)
+//   - wins: int (required, 0..100000)
+//   - losses: int (required, 0..100000)
+//   - gamesPlayed: int (required, 0..200000, == wins + losses; <= 1 on create)
+//   - winRate: number (required, 0..100, consistent with wins / gamesPlayed)
+//   - bestMargin: int (required, -200..200; == 0 if created with 0 gamesPlayed;
+//       non-decreasing once gamesPlayed > 0)
+//   - vsBots: map (required, exact keys: nicole, brian, ann, hasan;
+//       each value is a map with exact keys wins, losses, both int 0..100000;
+//       each bot wins <= total wins, losses <= total losses;
+//       sum of bot wins == 2 * wins; sum of bot losses == 2 * losses)
+//   - updatedAt: int (required, epoch ms 0..8640000000000000,
+//       monotonic non-decreasing on update)
+//
+// ===============================================================
+// Access Matrix
+// ===============================================================
+//
+// Collection            | get              | list             | create                          | update                                      | delete
+// ----------------------+------------------+------------------+---------------------------------+---------------------------------------------+-----------------
+// /users/{userId}       | owner only       | denied           | owner + valid schema            | owner + valid + immutable + monotonic time  | owner only
+// /savedGames/{userId}  | owner only       | denied           | owner + valid schema            | owner + valid + immutable + monotonic time  | owner only
+// /matchHistory/{id}    | doc owner only   | doc owner query  | auth + uid == auth.uid + valid  | denied (immutable)                          | doc owner only
+// /leaderboard/{userId} | authenticated    | authenticated    | owner + valid + initial (<=1)   | owner + valid + immutable + monotonic time  | denied
+//                       |                  |                  |                                 | + (displayName sync OR +1 match increment)  |
+// All other paths       | denied           | denied           | denied                          | denied                                      | denied
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return 'uid' in request.resource.data &&
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return 'uid' in request.resource.data &&
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUid(uid, expectedUid) {
+      return uid is string &&
+        uid.size() >= 1 &&
+        uid.size() <= 128 &&
+        uid == expectedUid;
+    }
+
+    function isValidEpochMs(val) {
+      return val is int &&
+        val >= 0 &&
+        val <= 8640000000000000;
+    }
+
+    function isValidBotId(botId) {
+      return botId is string &&
+        botId in ['nicole', 'brian', 'ann', 'hasan'];
+    }
+
+    function isValidGamePhase(phase) {
+      return phase is string &&
+        phase in [
+          'BIDDING',
+          'NAMING_TRUMP',
+          'PLAYING',
+          'TRICK_END',
+          'HAND_END',
+          'GAME_OVER'
+        ];
+    }
+
+    function isValidSoloLineup(lineup) {
+      return lineup is map &&
+        lineup.keys().hasAll(['partner', 'west', 'east']) &&
+        lineup.keys().hasOnly(['partner', 'west', 'east']) &&
+        isValidBotId(lineup.partner) &&
+        isValidBotId(lineup.west) &&
+        isValidBotId(lineup.east) &&
+        lineup.partner != lineup.west &&
+        lineup.partner != lineup.east &&
+        lineup.west != lineup.east;
+    }
+
+    function isValidBotRecord(record) {
+      return record is map &&
+        record.keys().hasAll(['wins', 'losses']) &&
+        record.keys().hasOnly(['wins', 'losses']) &&
+        record.wins is int && record.wins >= 0 && record.wins <= 100000 &&
+        record.losses is int && record.losses >= 0 && record.losses <= 100000;
+    }
+
+    function isValidVsBots(vsBots, totalWins, totalLosses) {
+      return vsBots is map &&
+        vsBots.keys().hasAll(['nicole', 'brian', 'ann', 'hasan']) &&
+        vsBots.keys().hasOnly(['nicole', 'brian', 'ann', 'hasan']) &&
+        isValidBotRecord(vsBots.nicole) &&
+        isValidBotRecord(vsBots.brian) &&
+        isValidBotRecord(vsBots.ann) &&
+        isValidBotRecord(vsBots.hasan) &&
+        vsBots.nicole.wins <= totalWins &&
+        vsBots.brian.wins <= totalWins &&
+        vsBots.ann.wins <= totalWins &&
+        vsBots.hasan.wins <= totalWins &&
+        vsBots.nicole.losses <= totalLosses &&
+        vsBots.brian.losses <= totalLosses &&
+        vsBots.ann.losses <= totalLosses &&
+        vsBots.hasan.losses <= totalLosses &&
+        (vsBots.nicole.wins + vsBots.brian.wins + vsBots.ann.wins + vsBots.hasan.wins) == 2 * totalWins &&
+        (vsBots.nicole.losses + vsBots.brian.losses + vsBots.ann.losses + vsBots.hasan.losses) == 2 * totalLosses;
+    }
+
+    function isValidBotDelta(prevBot, nextBot) {
+      return (nextBot.wins == prevBot.wins || nextBot.wins == prevBot.wins + 1) &&
+        (nextBot.losses == prevBot.losses || nextBot.losses == prevBot.losses + 1);
+    }
+
+    function isLeaderboardDisplayNameSync() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+    }
+
+    function isValidLeaderboardMatchIncrement() {
+      return request.resource.data.gamesPlayed == resource.data.gamesPlayed + 1 &&
+        (
+          (
+            request.resource.data.wins == resource.data.wins + 1 &&
+            request.resource.data.losses == resource.data.losses
+          ) ||
+          (
+            request.resource.data.losses == resource.data.losses + 1 &&
+            request.resource.data.wins == resource.data.wins
+          )
+        ) &&
+        isValidBotDelta(resource.data.vsBots.nicole, request.resource.data.vsBots.nicole) &&
+        isValidBotDelta(resource.data.vsBots.brian, request.resource.data.vsBots.brian) &&
+        isValidBotDelta(resource.data.vsBots.ann, request.resource.data.vsBots.ann) &&
+        isValidBotDelta(resource.data.vsBots.hasan, request.resource.data.vsBots.hasan) &&
+        (
+          resource.data.gamesPlayed == 0 ||
+          request.resource.data.bestMargin >= resource.data.bestMargin
+        );
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasRequiredFields(['uid', 'displayName', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'displayName', 'createdAt', 'updatedAt']) &&
+        isValidUid(data.uid, userId) &&
+        data.displayName is string &&
+        data.displayName.size() >= 0 &&
+        data.displayName.size() <= 24 &&
+        isValidEpochMs(data.createdAt) &&
+        isValidEpochMs(data.updatedAt) &&
+        data.updatedAt >= data.createdAt;
+    }
+
+    function isValidSavedGame(data, userId) {
+      return hasRequiredFields([
+          'uid',
+          'gameStateJson',
+          'soloLineup',
+          'handNumber',
+          'phase',
+          'scoreUs',
+          'scoreThem',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'uid',
+          'gameStateJson',
+          'soloLineup',
+          'handNumber',
+          'phase',
+          'scoreUs',
+          'scoreThem',
+          'updatedAt'
+        ]) &&
+        isValidUid(data.uid, userId) &&
+        data.gameStateJson is string &&
+        data.gameStateJson.size() >= 2 &&
+        data.gameStateJson.size() <= 65536 &&
+        isValidSoloLineup(data.soloLineup) &&
+        data.handNumber is int && data.handNumber >= 1 && data.handNumber <= 200 &&
+        isValidGamePhase(data.phase) &&
+        data.scoreUs is int && data.scoreUs >= -200 && data.scoreUs <= 200 &&
+        data.scoreThem is int && data.scoreThem >= -200 && data.scoreThem <= 200 &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidMatchRecord(data) {
+      return hasRequiredFields([
+          'uid',
+          'displayName',
+          'won',
+          'scoreUs',
+          'scoreThem',
+          'handsPlayed',
+          'partner',
+          'opponents',
+          'completedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'uid',
+          'displayName',
+          'won',
+          'scoreUs',
+          'scoreThem',
+          'handsPlayed',
+          'partner',
+          'opponents',
+          'completedAt'
+        ]) &&
+        isValidUid(data.uid, request.auth.uid) &&
+        data.displayName is string &&
+        data.displayName.trim().size() >= 1 &&
+        data.displayName.size() <= 24 &&
+        data.won is bool &&
+        data.scoreUs is int && data.scoreUs >= -200 && data.scoreUs <= 200 &&
+        data.scoreThem is int && data.scoreThem >= -200 && data.scoreThem <= 200 &&
+        (
+          (data.won && data.scoreUs >= 21 && data.scoreUs > data.scoreThem) ||
+          (!data.won && data.scoreThem >= 21 && data.scoreThem > data.scoreUs)
+        ) &&
+        data.handsPlayed is int && data.handsPlayed >= 1 && data.handsPlayed <= 200 &&
+        isValidBotId(data.partner) &&
+        data.opponents is list &&
+        data.opponents.size() == 2 &&
+        isValidBotId(data.opponents[0]) &&
+        isValidBotId(data.opponents[1]) &&
+        data.opponents[0] != data.opponents[1] &&
+        data.opponents[0] != data.partner &&
+        data.opponents[1] != data.partner &&
+        isValidEpochMs(data.completedAt);
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return hasRequiredFields([
+          'uid',
+          'displayName',
+          'wins',
+          'losses',
+          'gamesPlayed',
+          'winRate',
+          'bestMargin',
+          'vsBots',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'uid',
+          'displayName',
+          'wins',
+          'losses',
+          'gamesPlayed',
+          'winRate',
+          'bestMargin',
+          'vsBots',
+          'updatedAt'
+        ]) &&
+        isValidUid(data.uid, userId) &&
+        data.displayName is string &&
+        data.displayName.trim().size() >= 1 &&
+        data.displayName.size() <= 24 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+        data.losses is int && data.losses >= 0 && data.losses <= 100000 &&
+        data.gamesPlayed is int &&
+        data.gamesPlayed >= 0 &&
+        data.gamesPlayed <= 200000 &&
+        data.gamesPlayed == data.wins + data.losses &&
+        data.winRate is number &&
+        data.winRate >= 0 &&
+        data.winRate <= 100 &&
+        (
+          (data.gamesPlayed == 0 && data.winRate == 0) ||
+          (
+            data.gamesPlayed > 0 &&
+            data.winRate * data.gamesPlayed >= data.wins * 100 - data.gamesPlayed &&
+            data.winRate * data.gamesPlayed <= data.wins * 100 + data.gamesPlayed
+          )
+        ) &&
+        data.bestMargin is int && data.bestMargin >= -200 && data.bestMargin <= 200 &&
+        isValidVsBots(data.vsBots, data.wins, data.losses) &&
+        isValidEpochMs(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private per-player profile (owner get/create/update/delete only; list denied)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.updatedAt >= resource.data.updatedAt;
+      allow delete: if isOwner(userId);
+    }
+
+    // In-progress solo game snapshot (owner get/create/update/delete only; list denied)
+    match /savedGames/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidSavedGame(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidSavedGame(request.resource.data, userId) &&
+        request.resource.data.updatedAt >= resource.data.updatedAt;
+      allow delete: if isOwner(userId);
+    }
+
+    // Immutable completed solo match history (owner query/read/create/delete only)
+    match /matchHistory/{matchId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated() &&
+        uidUnchanged() &&
+        isValidMatchRecord(request.resource.data);
+      allow update: if false;
+      allow delete: if isDocOwner();
+    }
+
+    // Public non-PII leaderboard & per-bot stats (authenticated read; constrained owner write; no delete)
+    match /leaderboard/{userId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidLeaderboardEntry(request.resource.data, userId) &&
+        request.resource.data.gamesPlayed <= 1 &&
+        (
+          request.resource.data.gamesPlayed > 0 ||
+          request.resource.data.bestMargin == 0
+        );
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidLeaderboardEntry(request.resource.data, userId) &&
+        request.resource.data.updatedAt >= resource.data.updatedAt &&
+        (
+          isLeaderboardDisplayNameSync() ||
+          isValidLeaderboardMatchIncrement()
+        );
+      allow delete: if false;
+    }
+
+    // Default deny all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

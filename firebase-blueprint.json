@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private per-player profile storing the optional display name for an anonymously signed-in player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID (immutable)",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional player display name shown on the table and leaderboard",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when profile was created (immutable)"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when profile was last updated"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "SavedGame": {
+      "title": "Saved Solo Game",
+      "description": "In-progress solo game state snapshot so refreshing the browser resumes mid-hand.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID (immutable)",
+          "maxLength": 128
+        },
+        "gameStateJson": {
+          "type": "string",
+          "description": "JSON-serialized gameState object for the active solo game",
+          "maxLength": 65536
+        },
+        "soloLineup": {
+          "type": "object",
+          "description": "Selected bot partner and opponents (partner, west, east)"
+        },
+        "handNumber": {
+          "type": "number",
+          "description": "Current hand number (>= 1)"
+        },
+        "phase": {
+          "type": "string",
+          "description": "Current game phase (BIDDING, NAMING_TRUMP, PLAYING, TRICK_END, HAND_END, GAME_OVER)",
+          "maxLength": 24
+        },
+        "scoreUs": {
+          "type": "number",
+          "description": "Current score for Team Us"
+        },
+        "scoreThem": {
+          "type": "number",
+          "description": "Current score for Team Them"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when snapshot was saved"
+        }
+      },
+      "required": ["uid", "gameStateJson", "soloLineup", "handNumber", "phase", "scoreUs", "scoreThem", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "Completed Match History Record",
+      "description": "Immutable record of a completed solo match for the player's personal history.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID (immutable)",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name at match completion",
+          "maxLength": 24
+        },
+        "won": {
+          "type": "boolean",
+          "description": "Whether Team Us won the match"
+        },
+        "scoreUs": {
+          "type": "number",
+          "description": "Final score for Team Us"
+        },
+        "scoreThem": {
+          "type": "number",
+          "description": "Final score for Team Them"
+        },
+        "handsPlayed": {
+          "type": "number",
+          "description": "Number of hands played in the match"
+        },
+        "partner": {
+          "type": "string",
+          "description": "Bot partner persona ID (nicole, brian, ann, hasan)",
+          "maxLength": 16
+        },
+        "opponents": {
+          "type": "array",
+          "description": "Two distinct opponent bot persona IDs"
+        },
+        "completedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when the match finished"
+        }
+      },
+      "required": ["uid", "displayName", "won", "scoreUs", "scoreThem", "handsPlayed", "partner", "opponents", "completedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Public Leaderboard & Player Stats",
+      "description": "Non-PII aggregate win/loss statistics per player, including head-to-head records against Nicole, Brian, Ann, and Hasan.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Player Firebase Auth UID matching document ID (immutable)",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Non-PII player nickname shown on leaderboard",
+          "maxLength": 24
+        },
+        "wins": {
+          "type": "number",
+          "description": "Total completed solo wins"
+        },
+        "losses": {
+          "type": "number",
+          "description": "Total completed solo losses"
+        },
+        "gamesPlayed": {
+          "type": "number",
+          "description": "Total completed solo games (wins + losses)"
+        },
+        "winRate": {
+          "type": "number",
+          "description": "Win percentage from 0 to 100"
+        },
+        "bestMargin": {
+          "type": "number",
+          "description": "Best final score margin (scoreUs - scoreThem)"
+        },
+        "vsBots": {
+          "type": "object",
+          "description": "Head-to-head win/loss counts against each bot (nicole, brian, ann, hasan)"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when stats were last updated"
+        }
+      },
+      "required": ["uid", "displayName", "wins", "losses", "gamesPlayed", "winRate", "bestMargin", "vsBots", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private player profile (owner read/write only)"
+    },
+    "/savedGames/{userId}": {
+      "schema": "SavedGame",
+      "description": "Current in-progress solo game snapshot for browser refresh resume (owner read/write only)"
+    },
+    "/matchHistory/{matchId}": {
+      "schema": "MatchRecord",
+      "description": "Immutable completed solo match records (owner read/create/delete only)"
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public leaderboard and per-bot win/loss stats (signed-in read; owner write only)"
+    }
+  }
+}
