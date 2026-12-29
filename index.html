@@ -359,8 +359,8 @@
         </div>
       </div>
 
-      <!-- Optional Player Display Name (Stored in Anonymous Firebase Profile) -->
-      <div class="mb-3.5">
+      <!-- Optional Player Display Name (Solo Profile - hidden in Online Room mode) -->
+      <div id="solo-profile-name-box" class="mb-3.5">
         <div class="flex items-center justify-between mb-1">
           <label for="player-name-input" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Display Name (Optional)</label>
           <span id="profile-sync-badge" class="text-[10px] text-emerald-300/80 font-medium">Connecting...</span>
@@ -444,6 +444,16 @@
 
         <!-- Create / Join Controls (shown when not inside a room lobby) -->
         <div id="online-entry-controls" class="space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="online-player-name-input" class="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Your Name (Required)</label>
+              <span id="online-name-hint" class="text-[10px] text-slate-400">Pick a name each time</span>
+            </div>
+            <input id="online-player-name-input" type="text" maxlength="24" value="" autocomplete="off" placeholder="Enter your name to play..." aria-label="Your Multiplayer Name"
+              oninput="clearOnlineNameError()"
+              class="w-full bg-slate-900/90 border border-slate-600 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition" />
+          </div>
+
           <button id="btn-create-room" type="button" onclick="createOnlineRoom()" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-sm shadow-lg">
             ✨ Create Room
           </button>
@@ -1541,6 +1551,48 @@
       return raw.length >= 1 ? raw : 'Player 1';
     }
 
+    window.clearOnlineNameError = function () {
+      const input = document.getElementById('online-player-name-input');
+      const hint = document.getElementById('online-name-hint');
+      if (input) {
+        input.classList.remove('border-rose-400', 'ring-2', 'ring-rose-400/40');
+        input.classList.add('border-slate-600');
+      }
+      if (hint) {
+        hint.textContent = 'Pick a name each time';
+        hint.classList.remove('text-rose-300', 'font-semibold');
+        hint.classList.add('text-slate-400');
+      }
+    };
+
+    function resetOnlinePlayerNameInput() {
+      const input = document.getElementById('online-player-name-input');
+      if (input) input.value = '';
+      window.clearOnlineNameError();
+    }
+
+    function getRequiredOnlinePlayerName() {
+      const input = document.getElementById('online-player-name-input');
+      const hint = document.getElementById('online-name-hint');
+      const raw = input ? input.value.trim().slice(0, 24) : '';
+      if (!raw) {
+        if (input) {
+          input.classList.remove('border-slate-600');
+          input.classList.add('border-rose-400', 'ring-2', 'ring-rose-400/40');
+          input.focus();
+        }
+        if (hint) {
+          hint.textContent = 'Name is required!';
+          hint.classList.remove('text-slate-400');
+          hint.classList.add('text-rose-300', 'font-semibold');
+        }
+        showToast('Please enter your name before playing multiplayer.', 'error');
+        return null;
+      }
+      window.clearOnlineNameError();
+      return raw;
+    }
+
     function updateResumeBannerUI() {
       const banner = document.getElementById('resume-game-banner');
       const meta = document.getElementById('resume-game-meta');
@@ -2269,11 +2321,16 @@
       const isOnline = tab === 'online';
       const soloPanel = document.getElementById('panel-solo');
       const onlinePanel = document.getElementById('panel-online');
+      const soloProfileBox = document.getElementById('solo-profile-name-box');
       const soloTab = document.getElementById('tab-solo');
       const onlineTab = document.getElementById('tab-online');
 
       if (soloPanel) soloPanel.classList.toggle('hidden', isOnline);
       if (onlinePanel) onlinePanel.classList.toggle('hidden', !isOnline);
+      if (soloProfileBox) soloProfileBox.classList.toggle('hidden', isOnline);
+      if (isOnline && !onlineRoomCode) {
+        resetOnlinePlayerNameInput();
+      }
       if (soloTab) {
         soloTab.className = isOnline
           ? 'game-btn py-2 px-3 rounded-xl text-xs font-bold text-slate-300 hover:text-white'
@@ -4201,11 +4258,12 @@
     }
 
     window.createOnlineRoom = async function () {
+      const name = getRequiredOnlinePlayerName();
+      if (!name) return;
       if (!firebaseReady || !currentUser || !db || !firebaseFns) {
         showToast('Online multiplayer is still connecting — try again in a moment.', 'error');
         return;
       }
-      const name = getSafeNonEmptyDisplayName();
 
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = generateRoomCode();
@@ -4265,6 +4323,8 @@
     };
 
     window.joinOnlineRoom = async function () {
+      const name = getRequiredOnlinePlayerName();
+      if (!name) return;
       if (!firebaseReady || !currentUser || !db || !firebaseFns) {
         showToast('Online multiplayer is still connecting — try again in a moment.', 'error');
         return;
@@ -4301,7 +4361,7 @@
           seats[String(openSeat)] = {
             type: 'human',
             uid: currentUser.uid,
-            name: getSafeNonEmptyDisplayName(),
+            name,
             personaId: null
           };
           memberUids.push(currentUser.uid);
@@ -4354,6 +4414,7 @@
             document.getElementById('lobby-screen')?.classList.remove('hidden');
             document.getElementById('online-room-lobby')?.classList.add('hidden');
             document.getElementById('online-entry-controls')?.classList.remove('hidden');
+            resetOnlinePlayerNameInput();
             return;
           }
 
@@ -4539,11 +4600,15 @@
 
           // Exact 2-seat swap: displaced bot moves cleanly into caller's vacated seat
           const displacedBot = seats[targetKey];
+          const existingSeatName = typeof seats[oldKey]?.name === 'string' && seats[oldKey].name.trim().length > 0
+            ? seats[oldKey].name.trim().slice(0, 24)
+            : getRequiredOnlinePlayerName();
+          if (!existingSeatName) return;
           seats[oldKey] = displacedBot;
           seats[targetKey] = {
             type: 'human',
             uid: currentUser.uid,
-            name: getSafeNonEmptyDisplayName(),
+            name: existingSeatName,
             personaId: null
           };
 
@@ -4751,6 +4816,7 @@
       appMode = 'solo';
       document.getElementById('online-room-lobby').classList.add('hidden');
       document.getElementById('online-entry-controls').classList.remove('hidden');
+      resetOnlinePlayerNameInput();
     };
 
     // =========================================================================
